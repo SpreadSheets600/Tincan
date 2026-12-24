@@ -23,16 +23,17 @@ use tray_icon::{
 };
 use windows::{
     Win32::{
-        Foundation::{COLORREF, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, WAIT_OBJECT_0},
+        Foundation::{COLORREF, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, RECT, WAIT_OBJECT_0},
+        Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
         Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_FLAGS, SND_LOOP, SND_NODEFAULT},
         System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject},
         UI::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyNameTextW, MAPVK_VK_TO_VSC_EX, MapVirtualKeyW},
-            Shell::{QUNS_BUSY, SHQueryUserNotificationState},
             WindowsAndMessaging::{
-                ASFW_ANY, AllowSetForegroundWindow, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW,
-                GetWindowThreadProcessId, LWA_ALPHA, SW_HIDE, SW_SHOW, SetLayeredWindowAttributes, SetWindowLongPtrW,
-                ShowWindowAsync, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+                ASFW_ANY, AllowSetForegroundWindow, GWL_EXSTYLE, GWL_STYLE, GetForegroundWindow, GetShellWindow,
+                GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, LWA_ALPHA, SW_HIDE, SW_SHOW,
+                SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindowAsync, WS_CAPTION, WS_EX_LAYERED,
+                WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
             },
         },
     },
@@ -190,9 +191,25 @@ fn key_name(key: u16) -> String {
 }
 
 fn is_covered_by_a_game() -> bool {
-    let mut owner = 0;
-    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut owner)) };
-    owner != std::process::id() && unsafe { SHQueryUserNotificationState() }.is_ok_and(|state| state == QUNS_BUSY)
+    let front = unsafe { GetForegroundWindow() };
+    let (mut owner, mut desktop) = (0, 0);
+    let has_frame = unsafe {
+        GetWindowThreadProcessId(front, Some(&mut owner));
+        GetWindowThreadProcessId(GetShellWindow(), Some(&mut desktop));
+        GetWindowLongPtrW(front, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0
+    };
+    if has_frame || [0, desktop, std::process::id()].contains(&owner) {
+        return false;
+    }
+    let mut window = RECT::default();
+    let mut about = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let is_known = unsafe {
+        let monitor = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
+        GetWindowRect(front, &mut window).is_ok() && GetMonitorInfoW(monitor, &mut about).as_bool()
+    };
+    let screen = about.rcMonitor;
+    let covers_corner = window.left <= screen.left && window.top <= screen.top;
+    is_known && covers_corner && window.right >= screen.right && window.bottom >= screen.bottom
 }
 
 fn ring(on: bool) {
