@@ -1,4 +1,4 @@
-use crate::can::Places;
+use crate::linen::Places;
 use crate::theme::{paint, palette};
 use crate::ui::compact;
 use gpui::{prelude::*, *};
@@ -204,7 +204,7 @@ impl Cords {
         let places = self.places.borrow();
         let (mine, theirs) = (places.get(&self.me)?, places.get(&to)?);
         Some(match self.hang {
-            Hang::Upright => (point(mine.center().x, mine.top() + mine.size.height * 0.07), knot(theirs, 0.5, 0.97)),
+            Hang::Upright => (knot(mine, 0.5, 0.04), knot(theirs, 0.5, 0.96)),
             Hang::Across => (knot(mine, 0.98, 0.52), knot(theirs, 0.02, 0.52)),
         })
     }
@@ -237,28 +237,30 @@ impl Cords {
                 .collect();
             twine(&shape, 3.5, colors.thread, colors.fibre, window);
             dot(from, 5., colors.thread, window);
-            dot(to, if line.reach == Reach::Whole { 5. } else { 7. }, colors.thread, window);
-            let tint = paint(line.to).fill;
+            match line.reach {
+                Reach::Whole => dot(to, 5., colors.thread, window),
+                Reach::Thrown => needle(shape[STEPS - 3], to, window),
+            }
+            let tint = paint(line.to).trim;
             for (at, bead) in strand.beads.iter().zip(&line.beads) {
                 let at = if bead.mine { *at } else { 1. - *at };
                 let step = (at.clamp(0., 1.) * STEPS as f32) as usize;
                 let passed = if bead.mine { &shape[..=step] } else { &shape[step..] };
                 stroke(passed, 7., colors.thread, window);
-                dot(shape[step], 13., colors.paper, window);
-                dot(shape[step], 9., if bead.mine { paint(self.me).fill } else { tint }, window);
+                button(shape[step], if bead.mine { paint(self.me).trim } else { tint }, window);
             }
         }
         let mine = self.places.borrow().get(&self.me).copied();
         if let Some(mine) = mine.filter(|_| self.hang == Hang::Upright) {
-            let from = point(mine.center().x, mine.top() + mine.size.height * 0.07);
+            let from = knot(&mine, 0.5, 0.04);
             if let Some(end) = self.loose {
                 let shape: Vec<_> =
                     (0..=STEPS).map(|step| along(from, end, step as f32 / STEPS as f32, 34., 0.)).collect();
                 twine(&shape, 3.5, colors.thread, colors.fibre, window);
                 dot(from, 5., colors.thread, window);
-                dot(end, 9., colors.thread, window);
+                needle(shape[STEPS - 3], end, window);
             } else {
-                let far = if compact(window) { 26. } else { 74. };
+                let far = if compact(window) { 34. } else { 92. };
                 let shape: Vec<_> = (0..=STEPS)
                     .map(|step| {
                         let x = step as f32 / STEPS as f32;
@@ -268,7 +270,7 @@ impl Cords {
                     .collect();
                 twine(&shape, 3.5, colors.thread, colors.fibre, window);
                 dot(from, 5., colors.thread, window);
-                dot(shape[STEPS], 7., colors.thread, window);
+                needle(shape[STEPS - 3], shape[STEPS], window);
             }
         }
         moving
@@ -309,6 +311,36 @@ fn twine(points: &[Point<Pixels>], thick: f32, color: Hsla, fibre: Hsla, window:
     stroke(points, thick, color, window);
     if let Some(path) = trace(points, PathBuilder::stroke(px(thick * 0.36)).dash_array(&[px(3.), px(4.)])) {
         window.paint_path(path, fibre);
+    }
+}
+
+fn needle(before: Point<Pixels>, eye: Point<Pixels>, window: &mut Window) {
+    const LONG: f32 = 46.;
+    let span = eye - before;
+    let ahead = span * (1. / (span.magnitude() as f32).max(0.1));
+    let beside = point(ahead.y * -1., ahead.x);
+    let at = |along: f32, across: f32| eye + ahead * along + beside * across;
+    let mut shape = |outline: &[(f32, f32)], color: Hsla| {
+        let points: Vec<_> = outline.iter().map(|(along, across)| at(*along, *across)).collect();
+        let mut path = PathBuilder::fill();
+        path.add_polygon(&points, true);
+        if let Ok(path) = path.build() {
+            window.paint_path(path, color);
+        }
+    };
+    let steel = [(-7., 0.), (-5., 2.2), (0., 3.), (7., 2.4), (LONG, 0.), (7., -2.4), (0., -3.), (-5., -2.2)];
+    shape(&steel, rgb(0x8C97AE).into());
+    shape(&[(-7., 0.), (-5., 2.2), (0., 3.), (7., 2.4), (LONG, 0.)], rgb(0xEEF2F8).into());
+    shape(&[(-4., 0.), (-2., 1.1), (3., 1.1), (5., 0.), (3., -1.1), (-2., -1.1)], rgb(0x2A3350).into());
+}
+
+fn button(at: Point<Pixels>, color: Hsla, window: &mut Window) {
+    dot(at + point(px(0.), px(1.5)), 13., black().opacity(0.3), window);
+    dot(at, 13., color, window);
+    dot(at, 10., color.blend(black().opacity(0.16)), window);
+    dot(at, 9., color, window);
+    for (x, y) in [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)] {
+        dot(at + point(px(x * 3.), px(y * 3.)), 1.7, black().opacity(0.65), window);
     }
 }
 

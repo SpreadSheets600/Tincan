@@ -4,7 +4,9 @@ use std::{
     collections::{HashMap, HashSet},
     time::Instant,
 };
-use tincan_core::{EndpointId, Event, Flow, Group, Link, Nearby, Place, Saved, Standing, Transfer, TransferKey};
+use tincan_core::{
+    EndpointId, Event, Flow, Group, Link, Nearby, Place, Reach as Online, Saved, Standing, Transfer, TransferKey,
+};
 
 pub enum Entry {
     Text { from: EndpointId, text: String },
@@ -45,6 +47,10 @@ impl Moving {
         }
     }
 
+    pub fn is_begun(&self) -> bool {
+        matches!(self.transfer.flow, Flow::Going | Flow::Paused | Flow::Waiting)
+    }
+
     fn advance(&mut self, done: u64) {
         let (since, before) = self.measured;
         let passed = since.elapsed().as_secs_f64();
@@ -63,6 +69,8 @@ pub struct Face {
     pub standing: Standing,
     pub near: bool,
     pub friend: bool,
+    pub username: Option<String>,
+    pub changed: bool,
 }
 
 impl Face {
@@ -72,6 +80,10 @@ impl Face {
 
     pub fn is_open(&self) -> bool {
         self.standing == Standing::Open
+    }
+
+    pub fn handle(&self) -> Option<String> {
+        self.username.as_ref().map(|username| format!("@{username}"))
     }
 
     pub fn status(&self) -> &'static str {
@@ -100,6 +112,8 @@ pub struct People {
     pub calls: HashMap<Place, Vec<EndpointId>>,
     pub on_call: Option<Place>,
     pub hushed: HashSet<Place>,
+    pub online: Online,
+    pub usernames: HashMap<EndpointId, (String, bool)>,
 }
 
 impl People {
@@ -110,12 +124,17 @@ impl People {
         let mine = (self.me == Some(id)).then_some(&self.saved.name);
         let names =
             [mine, met.map(|(name, _)| name), known.map(|person| &person.name), near.map(|person| &person.name)];
+        let heard = self.usernames.get(&id);
+        let own = if self.me == Some(id) { self.saved.username.as_ref() } else { self.saved.usernames.get(&id) };
+        let username = heard.map(|(username, _)| username).or(own);
         Face {
             id,
             name: names.into_iter().flatten().find(|name| !name.is_empty()).cloned().unwrap_or("Someone".into()),
             standing: met.map_or(Standing::Away(None), |(_, standing)| standing.clone()),
             near: near.is_some(),
             friend: self.saved.friend(id).is_some(),
+            username: username.cloned(),
+            changed: heard.is_some_and(|(_, changed)| *changed),
         }
     }
 
@@ -166,10 +185,7 @@ impl People {
             Standing::Calling | Standing::Waiting => Reach::Thrown,
             Standing::Asking | Standing::Away(_) => return None,
         };
-        let going = self
-            .moving
-            .values()
-            .filter(|moving| moving.transfer.key.peer == face.id && moving.transfer.flow == Flow::Going);
+        let going = self.moving.values().filter(|moving| moving.transfer.key.peer == face.id && moving.is_begun());
         let mut beads: Vec<_> = going.map(|moving| Bead { at: moving.part(), mine: moving.transfer.mine }).collect();
         beads.sort_by(|a, b| a.mine.cmp(&b.mine).then(a.at.total_cmp(&b.at)));
         Some(Line { to: face.id, reach, beads })
@@ -198,6 +214,10 @@ impl People {
                 } else if *standing == Standing::Open && self.talks.contains_key(&Place::Peer(*id)) {
                     self.note(Place::Peer(*id), format!("{name} is back"));
                 }
+            }
+            Event::Reach(online) => self.online = *online,
+            Event::Known { id, username, changed } => {
+                self.usernames.insert(*id, (username.clone(), *changed));
             }
             Event::WantsFriend(id) if !self.wants.contains(id) => self.wants.push(*id),
             Event::Said { place, from, text } => {
@@ -249,7 +269,7 @@ impl People {
         if let Some(moving) = self.moving.get_mut(&key) {
             moving.transfer = transfer.clone();
             match transfer.flow {
-                Flow::Going => moving.measured = (Instant::now(), 0),
+                Flow::Going => (moving.measured, moving.speed) = ((Instant::now(), moving.done), 0.),
                 Flow::Kept(_) => moving.done = transfer.bytes,
                 _ => {}
             }

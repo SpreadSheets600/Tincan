@@ -1,6 +1,6 @@
-use crate::can::{Places, can};
 use crate::cord::{Cords, Hang, Pulled};
 use crate::input::{FieldEvent, TextField};
+use crate::linen::{Places, patch, seam};
 use crate::people::{Entry, People};
 use crate::screen::Screens;
 use crate::sheet::{Close, Sheet};
@@ -9,7 +9,7 @@ use crate::ui::*;
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
 use gpui::{prelude::*, *};
 use std::time::Duration;
-use tincan_core::{Command, EndpointId, Event, Flow, Handle, Link, Place, Standing};
+use tincan_core::{Command, EndpointId, Event, Flow, Handle, Link, Place, Reach, Standing, What};
 
 pub const RAIL: Pixels = px(80.);
 
@@ -23,12 +23,12 @@ pub struct Root {
     pub talk_places: Places,
     pub talk_cords: Option<Entity<Cords>>,
     pub composer: Entity<TextField>,
-    pub link_field: Entity<TextField>,
+    pub find_field: Entity<TextField>,
     pub sheet: Option<Sheet>,
     pub hovered: Option<EndpointId>,
     pub focus: FocusHandle,
     pub muted: bool,
-    pub sharing: bool,
+    pub sharing: Option<What>,
     pub screens: Screens,
     pub filling: bool,
     said: Option<SharedString>,
@@ -53,17 +53,17 @@ impl Root {
         .detach();
         follow_system(window.appearance(), cx);
         let composer = cx.new(|cx| TextField::new("Write something", cx));
-        let link_field = cx.new(|cx| TextField::new("Paste a link from someone", cx));
+        let find_field = cx.new(|cx| TextField::new("Username or link", cx));
         let watching = vec![
             cx.subscribe_in(&composer, window, |root: &mut Self, _, event, window, cx| {
                 if matches!(event, FieldEvent::Submitted) {
                     root.say_it(window, cx);
                 }
             }),
-            cx.subscribe_in(&link_field, window, |root: &mut Self, field, event, window, cx| {
+            cx.subscribe_in(&find_field, window, |root: &mut Self, field, event, window, cx| {
                 let text = field.read(cx).text().to_owned();
                 if matches!(event, FieldEvent::Submitted) || text.trim().parse::<Link>().is_ok() {
-                    root.follow(&text, window, cx);
+                    root.find(&text, window, cx);
                 }
             }),
             cx.observe_window_activation(window, |root, window, cx| {
@@ -93,12 +93,12 @@ impl Root {
             talk_places: Places::default(),
             talk_cords: None,
             composer,
-            link_field,
+            find_field,
             sheet: None,
             hovered: None,
             focus,
             muted: false,
-            sharing: false,
+            sharing: None,
             screens: Screens::default(),
             filling: false,
             said: None,
@@ -111,7 +111,10 @@ impl Root {
         let looking_at = self.page.filter(|_| window.is_window_active());
         self.people.hear(&event, looking_at);
         match &event {
-            Event::Ready(me, _) => {
+            Event::Ready(me, saved) => {
+                if !saved.greeted {
+                    self.open_welcome(window, cx);
+                }
                 self.me = Some(*me);
                 let cords = cx.new(|_| Cords::new(*me, Hang::Upright, self.shelf_places.clone()));
                 self._watching.push(cx.subscribe_in(&cords, window, |root: &mut Self, _, Pulled(id), window, cx| {
@@ -128,11 +131,9 @@ impl Root {
                 self.say(format!("Connected to {name}"), cx);
             }
             Event::Person { name, standing: Standing::Away(Some(why)), .. } => {
-                let hint = match self.people.saved.introductions {
+                let hint = match self.people.saved.online {
                     true => "",
-                    false => {
-                        " If you are on different networks, both of you can switch introductions on in the settings."
-                    }
+                    false => " If you are on different networks, both of you need to be online. See the settings.",
                 };
                 let hint = if why == "They declined." { "" } else { hint };
                 self.say(format!("{name} could not be reached. {why}{hint}"), cx);
@@ -173,7 +174,7 @@ impl Root {
             }
             Event::Call { place, people, .. } => {
                 self.muted &= self.people.on_call.is_some();
-                self.sharing &= self.people.on_call.is_some();
+                self.sharing = self.sharing.filter(|_| self.people.on_call.is_some());
                 if let Some(first) =
                     people.first().filter(|_| self.people.ringing().is_some_and(|(at, _)| at == *place))
                 {
@@ -187,7 +188,12 @@ impl Root {
                 }
                 return;
             }
-            Event::Sharing(on) => self.sharing = *on,
+            Event::Taken(name) => self.username_refused(name, cx),
+            Event::Saved(saved) if saved.greeted => self.username_settled(cx),
+            Event::Sought { name, exists: true } => self.say(format!("If @{name} is here, they are asked now."), cx),
+            Event::Sought { name, .. } => self.say(format!("Nobody is called @{name}."), cx),
+            Event::Sources(sources) => self.sources_found(sources, cx),
+            Event::Sharing(what) => self.sharing = *what,
             Event::Screen(id, view) => {
                 self.screens.change(*id, view.clone(), cx);
                 if self.screens.is_empty() && self.filling {
@@ -232,7 +238,7 @@ impl Root {
 
     pub fn go(&mut self, page: Option<Place>, window: &mut Window, cx: &mut Context<Self>) {
         self.page = page;
-        self.sheet = None;
+        self.close_sheet(cx);
         self.hovered = None;
         let focus = match page {
             Some(place) => {
@@ -253,14 +259,23 @@ impl Root {
         }
     }
 
-    pub fn follow(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        match text.parse::<Link>() {
-            Ok(link) => {
-                self.handle.tell(Command::Follow(link));
-                self.link_field.update(cx, |field, cx| field.set_text("", window, cx));
-            }
-            Err(error) => self.say(error.to_string(), cx),
+    pub fn find(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.trim();
+        if text.is_empty() {
+            return;
         }
+        if text.starts_with("tincan:") {
+            match text.parse::<Link>() {
+                Ok(link) => self.handle.tell(Command::Follow(link)),
+                Err(error) => return self.say(error.to_string(), cx),
+            }
+        } else {
+            self.handle.tell(Command::Find(text.trim_start_matches('@').to_lowercase()));
+            if self.people.online != Reach::Online {
+                return;
+            }
+        }
+        self.find_field.update(cx, |field, cx| field.set_text("", window, cx));
     }
 
     pub fn say_it(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -324,14 +339,15 @@ impl Root {
                 root.handle.tell(Command::Mute(root.muted));
                 cx.notify();
             }));
-        let (name, label) =
-            if self.sharing { ("monitor-x", "Stop sharing") } else { ("monitor-up", "Share my screen") };
-        let sharing = self.sharing;
-        let share = icon_button("share", name, label, cx)
-            .aria_toggled(if sharing { Toggled::True } else { Toggled::False })
+        let sharing = self.sharing.is_some();
+        let label = if sharing { "Change what you share" } else { "Share a screen or a window" };
+        let share = icon_button("share", "monitor-up", label, cx)
             .when(sharing, |el| el.bg(colors.ink.opacity(0.14)))
-            .on_click(cx.listener(move |root, _, _, _| root.handle.tell(Command::Share(!sharing))));
+            .on_click(cx.listener(|root, _, _, cx| root.open_share(cx)));
+        let stop = icon_button("stop-sharing", "monitor-x", "Stop sharing", cx)
+            .on_click(cx.listener(|root, _, _, _| root.handle.tell(Command::Share(None))));
         let share = (!cfg!(target_os = "android")).then_some(share);
+        let stop = sharing.then_some(stop);
         let end = pressable(div().id("end"), "End the call", cx)
             .flex()
             .flex_none()
@@ -345,12 +361,11 @@ impl Root {
             .tooltip(|_, cx| cx.new(|_| Tip("End the call")).into())
             .child(icon("phone-off", 20., colors.on_thread))
             .on_click(cx.listener(move |root, _, _, _| root.handle.tell(Command::EndCall(place))));
-        div().flex().flex_none().gap(px(6.)).child(mute).children(share).child(end)
+        div().flex().flex_none().gap(px(6.)).child(mute).children(share).children(stop).child(end)
     }
 
     fn call_elsewhere(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let place = self.people.on_call.filter(|place| self.page != Some(*place))?;
-        let colors = palette(cx);
         let faces = self.me.map_or(Vec::new(), |me| self.people.others(place, me));
         let back = pressable(div().id("back"), "Back to the call", cx)
             .flex()
@@ -358,25 +373,29 @@ impl Root {
             .gap(px(12.))
             .rounded(RADIUS)
             .px(px(6.))
-            .child(cluster(&faces, 40., cx))
+            .child(cluster(&faces, 40.))
             .child(
                 div().font_weight(FontWeight::SEMIBOLD).child(format!("On a call with {}", self.people.title(place))),
             )
             .on_click(cx.listener(move |root, _, window, cx| root.go(Some(place), window, cx)));
-        let pill = div()
+        let pill = felt(18., cx)
             .id("elsewhere")
             .occlude()
             .flex()
             .items_center()
             .gap(px(14.))
-            .p(px(8.))
-            .rounded(px(18.))
-            .bg(colors.paper)
-            .shadow_lg()
+            .p(px(10.))
             .child(back)
             .child(self.call_controls(place, cx));
         let centred = div().absolute().top(px(46.) + edges(window).top).left_0().right_0().flex().justify_center();
         Some(centred.child(arriving("elsewhere-in", pill)))
+    }
+
+    pub fn copy_username(&mut self, cx: &mut Context<Self>) {
+        if let Some(username) = &self.people.saved.username {
+            cx.write_to_clipboard(ClipboardItem::new_string(format!("@{username}")));
+            self.say("Your username is copied.", cx);
+        }
     }
 
     pub fn copy_link(&mut self, cx: &mut Context<Self>) {
@@ -402,13 +421,13 @@ impl Root {
 
         let marker = |on: bool| {
             let to = if on { 26. } else { 0. };
-            div().absolute().left(px(0.)).top(px(17.)).w(px(4.)).rounded_r(px(4.)).bg(colors.thread).with_spring(
+            div().absolute().left(px(0.)).top(px(17.)).w(px(4.)).rounded_r(px(4.)).bg(colors.on_tin).with_spring(
                 "marker",
                 SpringAnimation::new(lively()).to(to),
                 |el, height: f32| el.h(px(height.max(0.))).mt(px(13. - height / 2.)),
             )
         };
-        let home = icon_button("home", "house", "Everyone", cx)
+        let home = tinted_button("home", "house", "Everyone", colors.on_tin, cx)
             .on_click(cx.listener(|root, _, window, cx| root.go(None, window, cx)));
         let entries = places.into_iter().enumerate().map(|(ix, place)| {
             let name = self.people.title(place);
@@ -428,9 +447,9 @@ impl Root {
                     pressable(div().id("open"), name.clone(), cx)
                         .rounded(RADIUS)
                         .p(px(4.))
-                        .hover(|s| s.bg(colors.ink.opacity(0.08)))
+                        .hover(|s| s.bg(colors.on_tin.opacity(0.14)))
                         .when(quiet, |el| el.opacity(0.5))
-                        .child(cluster(&faces, 44., cx))
+                        .child(cluster(&faces, 46.))
                         .on_click(cx.listener(move |root, _, window, cx| root.go(Some(place), window, cx))),
                 )
                 .when(unread > 0, |el| {
@@ -465,7 +484,6 @@ impl Root {
             .h_full()
             .pt(px(12.) + edges.top)
             .pb(px(16.) + edges.bottom)
-            .bg(colors.sunk.opacity(0.5))
             .child(
                 div()
                     .relative()
@@ -479,11 +497,11 @@ impl Root {
             )
             .child(div().id("places").flex_1().w_full().min_h_0().overflow_y_scroll().children(entries))
             .child(
-                icon_button("gather", "users", "New group", cx)
+                tinted_button("gather", "users", "New group", colors.on_tin, cx)
                     .on_click(cx.listener(|root, _, window, cx| root.open_gather(window, cx))),
             )
             .child(
-                icon_button("settings", "settings", "Settings", cx)
+                tinted_button("settings", "settings", "Settings", colors.on_tin, cx)
                     .on_click(cx.listener(|root, _, window, cx| root.open_settings(window, cx))),
             )
     }
@@ -514,10 +532,21 @@ impl Root {
         }
         for face in self.people.faces().into_iter().filter(|face| face.standing == Standing::Asking) {
             let id = face.id;
+            let who = match face.handle() {
+                Some(handle) if face.name != handle[1..] => format!("{} ({handle})", face.name),
+                Some(handle) => handle,
+                None => face.name.clone(),
+            };
+            let text = match face.changed {
+                true => {
+                    format!("{who} wants to connect, but from a device that is new to you. Ask them about it first.")
+                }
+                false => format!("{who} wants to connect"),
+            };
             cards.push(self.ask(
                 ("ask", cards.len()),
                 id,
-                format!("{} wants to connect", face.name),
+                text,
                 ("Let in", "Not now"),
                 move |root, yes, _, _| root.handle.tell(Command::Admit(id, yes)),
                 cx,
@@ -575,8 +604,6 @@ impl Root {
         answer: impl Fn(&mut Self, bool, &mut Window, &mut Context<Self>) + Clone + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let colors = palette(cx);
-        let name = self.people.face(from).name;
         let respond = |yes: bool| {
             let answer = answer.clone();
             cx.listener(move |root, _: &ClickEvent, window, cx| {
@@ -585,18 +612,15 @@ impl Root {
             })
         };
         let (accept, refuse) = (respond(true), respond(false));
-        let card = div()
+        let card = felt(18., cx)
             .id(id)
             .occlude()
             .flex()
             .items_center()
             .gap(px(16.))
             .w_full()
-            .p(px(16.))
-            .rounded(px(18.))
-            .bg(colors.paper)
-            .shadow_lg()
-            .child(can(from, &name, 72., cx))
+            .p(px(18.))
+            .child(patch(from, 72.))
             .child(
                 div()
                     .flex_1()
@@ -631,8 +655,8 @@ impl Root {
                 .w(px(46.))
                 .h_full()
                 .window_control_area(area)
-                .hover(move |s| s.bg(if closes { colors.thread } else { colors.ink.opacity(0.1) }))
-                .child(icon(name, 15., colors.ink))
+                .hover(move |s| s.bg(if closes { colors.thread } else { colors.on_tin.opacity(0.14) }))
+                .child(icon(name, 15., colors.on_tin))
                 .when(cfg!(not(target_os = "windows")), |el| el.on_click(move |_, window, _| act(window)))
         };
         let grow = if window.is_maximized() { "Restore" } else { "Maximise" };
@@ -649,8 +673,7 @@ impl Root {
             .flex_none()
             .h(TITLEBAR)
             .w_full()
-            .bg(colors.sunk.opacity(0.5))
-            .child(title("Tincan", 16.).absolute().left(px(16.)).top(px(9.)))
+            .child(title("Tincan", 17.).absolute().left(px(18.)).top(px(9.)).text_color(colors.on_tin))
             .child(handle)
             .child(control("Minimise", "minus", WindowControlArea::Min, |window| window.minimize_window()))
             .child(control(grow, "square", WindowControlArea::Max, |window| window.zoom_window()))
@@ -658,15 +681,15 @@ impl Root {
     }
 }
 
-pub fn cluster(faces: &[crate::people::Face], height: f32, cx: &App) -> Div {
+pub fn cluster(faces: &[crate::people::Face], side: f32) -> Div {
     let shown = faces.len().min(3);
-    let each = if shown > 1 { height * 0.8 } else { height };
-    div().flex().items_end().h(px(height)).children(
+    let each = if shown > 1 { side * 0.72 } else { side };
+    div().flex().items_center().h(px(side)).children(
         faces
             .iter()
             .take(shown)
             .enumerate()
-            .map(|(ix, face)| can(face.id, &face.name, each, cx).when(ix > 0, |el| el.ml(px(-each * 0.42)))),
+            .map(|(ix, face)| patch(face.id, each).when(ix > 0, |el| el.ml(px(-each * 0.45)))),
     )
 }
 
@@ -688,14 +711,16 @@ impl Render for Root {
         let below = px(if away { 112. } else { 50. }) + edges.top;
         let said = self.said.clone().map(|text| {
             let toast = div()
-                .px(px(18.))
-                .py(px(11.))
+                .relative()
+                .px(px(22.))
+                .py(px(14.))
                 .max_w(px(560.))
-                .rounded(px(14.))
-                .bg(colors.ink)
-                .text_color(colors.ground)
+                .rounded(px(12.))
+                .bg(colors.thread)
+                .text_color(colors.on_thread)
                 .font_weight(FontWeight::MEDIUM)
                 .shadow_lg()
+                .child(seam(8., colors.on_thread.opacity(0.6)))
                 .child(text.clone());
             let key = ElementId::Name(format!("said-{text}").into());
             div()
@@ -718,7 +743,9 @@ impl Render for Root {
                     window.focus(&root.focus, cx);
                 } else if root.filling {
                     root.fill(false, window, cx);
-                } else if root.sheet.take().is_none() {
+                } else if root.sheet.is_some() {
+                    root.close_sheet(cx);
+                } else {
                     match root.page {
                         Some(_) => root.go(None, window, cx),
                         None => cx.propagate(),
@@ -732,7 +759,7 @@ impl Render for Root {
             .size_full()
             .pl(edges.left)
             .pr(edges.right)
-            .bg(colors.ground)
+            .bg(colors.tin)
             .text_color(colors.ink)
             .font_family("Instrument Sans")
             .text_size(px(15.))

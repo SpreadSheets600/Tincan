@@ -95,7 +95,10 @@ person Dilnoza d
 mkdir -p "$work/Harvest photos"
 for photo in 1 2 3 4 5 6; do head -c 900000 /dev/urandom >"$work/Harvest photos/$photo.jpg"; done
 truncate -s 6G "$work/Village film.mkv"
-printf '{"name":"Asha","downloads":"%s"}' "$work/Asha/downloads" >"$work/Asha/tincan.json"
+open 1200x800 light
+shoot 00-username
+close
+printf '{"name":"Asha","greeted":true,"downloads":"%s"}' "$work/Asha/downloads" >"$work/Asha/tincan.json"
 
 peer Ben
 peer Chidi
