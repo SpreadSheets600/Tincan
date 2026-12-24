@@ -89,5 +89,5 @@ GitHub does: push a branch, and [`ci.yml`](.github/workflows/ci.yml) builds and 
 ## Thanks
 
 GPL-3.0-or-later. Direct connections come from [iroh](https://github.com/n0-computer/iroh), the phone runs on
-[gpui-mobile](https://github.com/itsbalamurali/gpui-mobile), and icons are from [Lucide](https://lucide.dev) (ISC). Fonts: Gabarito and
-Instrument Sans (OFL). The animals are ours.
+[gpui-mobile](https://github.com/itsbalamurali/gpui-mobile), and icons are from [Lucide](https://lucide.dev) (ISC). Reactions are
+[with icons](https://github.com/withevergrow/withicons) stickers (MIT). Fonts: Gabarito and Instrument Sans (OFL). The animals are ours.

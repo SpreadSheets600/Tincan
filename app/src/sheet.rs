@@ -1,6 +1,6 @@
 use crate::app::Root;
 use crate::card::{Finding, acts};
-use crate::input::{FieldEvent, TextField};
+use crate::input::{FieldEvent, TextField, command};
 use crate::linen::{patch, sampler, sewing};
 use crate::photo;
 use crate::theme::palette;
@@ -19,7 +19,7 @@ const ONLINE: &str = "A small server keeps your username, your picture and your 
 
 pub fn bind_keys(cx: &mut App) {
     let window = Some("Tincan");
-    cx.bind_keys([KeyBinding::new("escape", Close, window), KeyBinding::new("secondary-k", Search, window)]);
+    cx.bind_keys([KeyBinding::new("escape", Close, window), KeyBinding::new(command!("k"), Search, window)]);
 }
 
 pub enum Sheet {

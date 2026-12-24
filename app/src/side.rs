@@ -2,7 +2,7 @@ use crate::app::{Root, cluster};
 use crate::linen::patch;
 use crate::people::Face;
 use crate::sheet::{Search, Sheet};
-use crate::theme::{night, palette};
+use crate::theme::{Palette, night, palette};
 use crate::ui::*;
 use gpui::{prelude::*, *};
 use tincan_core::{Command, Mood, Place, Reach, is_username};
@@ -122,7 +122,7 @@ impl Root {
             .relative()
             .flex_none()
             .child(patch(face.id, FIGURE))
-            .children(presence(&face, 13., palette(cx).tin))
+            .children(presence(&face, 13., palette(cx).tin, night))
             .when(!face.is_here(), |el| el.opacity(0.55));
         self.line_to(place, face.name, figure, status, color, cx)
     }
@@ -189,7 +189,7 @@ impl Root {
             .rounded(RADIUS)
             .hover(move |s| s.bg(night.ink.opacity(0.1)))
             .children(self.me.map(|me| patch(me, FIGURE)))
-            .child(two_lines(saved.name.clone(), self.mood_name().into(), mood_color(saved.mood)))
+            .child(two_lines(saved.name.clone(), self.mood_name().into(), mood_color(saved.mood, night)))
             .on_click(cx.listener(|root, _, _, cx| root.show_sheet(Sheet::Mood, cx)));
         let settings = pressable(div().id("side-settings"), "Settings", cx)
             .flex()
@@ -206,10 +206,11 @@ impl Root {
     }
 
     pub fn mood_name(&self) -> &'static str {
+        let mood = self.people.saved.mood;
         match self.people.online {
-            Reach::Off => "Only on this network",
-            Reach::Trying => "Getting online",
-            Reach::Online => MOODS.iter().find(|(mood, ..)| *mood == self.people.saved.mood).map_or("", |mood| mood.2),
+            Reach::Off if mood == Mood::Ready => "Only on this network",
+            Reach::Trying if mood == Mood::Ready => "Getting online",
+            _ => MOODS.iter().find(|(name, ..)| *name == mood).map_or("", |mood| mood.2),
         }
     }
 
@@ -246,16 +247,16 @@ fn two_lines(name: String, status: String, color: Hsla) -> Div {
         .child(div().truncate().text_size(px(13.)).line_height(px(17.)).text_color(color).child(status))
 }
 
-fn mood_color(mood: Mood) -> Hsla {
+fn mood_color(mood: Mood, colors: Palette) -> Hsla {
     match mood {
-        Mood::Ready => night().good,
-        Mood::Away => night().dozing,
-        Mood::Busy => night().thread,
+        Mood::Ready => colors.good,
+        Mood::Away => colors.dozing,
+        Mood::Busy => colors.thread,
     }
 }
 
-pub fn presence(face: &Face, size: f32, ground: Hsla) -> Option<Div> {
-    let color = mood_color(face.mood);
+pub fn presence(face: &Face, size: f32, ground: Hsla, colors: Palette) -> Option<Div> {
+    let color = mood_color(face.mood, colors);
     let dot = div().absolute().right(px(-2.)).bottom(px(-2.)).size(px(size)).rounded(px(size / 2.)).bg(ground);
     let within = div().size_full().rounded(px(size / 2.)).border_color(color);
     let within = if face.is_open() { within.bg(color) } else { within.border_2() };
