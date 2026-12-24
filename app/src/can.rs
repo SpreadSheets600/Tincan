@@ -41,7 +41,9 @@ pub fn can(id: EndpointId, name: &str, height: f32, cx: &App) -> Div {
 
 pub fn placed(can: Div, id: EndpointId, places: &Places) -> Div {
     let places = places.clone();
-    let note = move |bounds, _: &mut Window, _: &mut App| drop(places.borrow_mut().insert(id, bounds));
+    let note = move |bounds, _: &mut Window, _: &mut App| {
+        places.borrow_mut().insert(id, bounds);
+    };
     can.child(canvas(note, |_, _, _, _| ()).absolute().inset_0())
 }
 
