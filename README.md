@@ -13,8 +13,8 @@ middle.
 ## Get it
 
 Every build of `main` is kept for a while on the [Actions page](https://github.com/SpreadSheets600/Tincan/actions):
-open the newest one and take `tincan-windows-x64`, `tincan-macos-arm64` or `tincan-linux-x64`. Windows and macOS warn
-about it, because it is not signed.
+open the newest one and take `tincan-windows-x64` or `tincan-linux-x64`. Windows warns about it, because it is not
+signed. For `tincan-macos-arm64`, run the CI workflow by hand with the box for macOS ticked.
 
 ## Get to someone
 

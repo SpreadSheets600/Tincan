@@ -31,7 +31,7 @@ fn main() -> Result<()> {
     };
     let downloads = directories::UserDirs::new().and_then(|dirs| dirs.download_dir().map(PathBuf::from));
     let first = Saved {
-        name: whoami::realname().unwrap_or_else(|_| "Me".into()),
+        name: whoami::realname().or_else(|_| whoami::username()).unwrap_or_else(|_| "Me".into()),
         downloads: downloads.unwrap_or_else(|| home.join("downloads")),
         ..Saved::default()
     };
