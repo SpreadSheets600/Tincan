@@ -3,7 +3,7 @@
 The tin that should have biscuits in it, and has a needle and thread. Files, chat, calls and screens go straight from
 one device to another, on Windows, Linux, macOS and Android.
 
-![Everyone as a patch sewn on cloth, with threads to those who are connected](docs/home.png)
+![Everyone as a patch sewn on cloth](docs/home.png)
 
 - **Files and folders** of any size. Pause them, go on later, and they go on by themselves after a lost connection.
 - **Messages**, while you are connected.

@@ -33,7 +33,7 @@ Files, chat, calls and screens, straight from one computer to another. Rust and 
 | `app/src/app.rs` | The window: events, pages, asking, calls |
 | `app/src/shelf.rs`, `talk.rs`, `screen.rs`, `sheet.rs` | Its pages |
 | `app/src/stitch.rs`, `linen.rs` | Drawing patches, letters and cloth as thread, and putting them on the screen |
-| `app/src/cord.rs` | The thread to someone, and the needle |
+| `app/src/cord.rs` | The thread to someone in a conversation |
 | `app/src/android.rs`, `android/` | What only the phone does |
 | `server/` | The username server: `bun run deploy` puts it on Cloudflare |
 | `tests/screenshots.sh` | Uses the app with real peers: files, a call that must be heard, screens that must arrive |
