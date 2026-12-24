@@ -200,11 +200,15 @@ impl Cords {
         }
     }
 
-    fn ends(&self, to: EndpointId) -> Option<(Point<Pixels>, Point<Pixels>)> {
+    fn ends(&self, to: EndpointId, narrow: bool) -> Option<(Point<Pixels>, Point<Pixels>)> {
         let places = self.places.borrow();
         let (mine, theirs) = (places.get(&self.me)?, places.get(&to)?);
         Some(match self.hang {
-            Hang::Upright => (knot(mine, 0.5, 0.04), knot(theirs, 0.5, 0.96)),
+            Hang::Upright => {
+                let beside = f32::from(mine.center().x - theirs.center().x) / f32::from(theirs.size.width);
+                let side = if narrow { 1. } else { beside.clamp(-1., 1.) };
+                (knot(mine, 0.5, 0.04), knot(theirs, 0.5 + 0.36 * side, 0.96 - 0.17 * side.abs()))
+            }
             Hang::Across => (knot(mine, 0.98, 0.52), knot(theirs, 0.02, 0.52)),
         })
     }
@@ -215,9 +219,10 @@ impl Cords {
         let now = self.began.elapsed().as_secs_f32();
         self.stepped = Instant::now();
         let calm = cx.reduce_motion();
+        let narrow = self.hang == Hang::Upright && compact(window);
         let mut moving = false;
         for line in self.lines.clone() {
-            let Some((from, mut to)) = self.ends(line.to) else { continue };
+            let Some((from, mut to)) = self.ends(line.to, narrow) else { continue };
             let Some(strand) = self.strands.get_mut(&line.to) else { continue };
             moving |= strand.step(&line, passed, now) && !calm;
             let length = (to - from).magnitude() as f32;
@@ -229,10 +234,11 @@ impl Cords {
             } else if !calm {
                 to = from + (to - from) * strand.grown.position.max(0.05);
             }
+            let sag = point(px(if narrow { length * 0.12 } else { 0. }), px(slack));
             let shape: Vec<_> = (0..=STEPS)
                 .map(|step| {
                     let x = step as f32 / STEPS as f32;
-                    along(from, to, x, slack, if calm { 0. } else { strand.away(x) })
+                    along(from, to, x, sag, if calm { 0. } else { strand.away(x) })
                 })
                 .collect();
             twine(&shape, 3.5, colors.thread, colors.fibre, window);
@@ -254,13 +260,14 @@ impl Cords {
         if let Some(mine) = mine.filter(|_| self.hang == Hang::Upright) {
             let from = knot(&mine, 0.5, 0.04);
             if let Some(end) = self.loose {
-                let shape: Vec<_> =
-                    (0..=STEPS).map(|step| along(from, end, step as f32 / STEPS as f32, 34., 0.)).collect();
+                let shape: Vec<_> = (0..=STEPS)
+                    .map(|step| along(from, end, step as f32 / STEPS as f32, point(px(0.), px(34.)), 0.))
+                    .collect();
                 twine(&shape, 3.5, colors.thread, colors.fibre, window);
                 dot(from, 5., colors.thread, window);
                 needle(shape[STEPS - 3], end, window);
             } else {
-                let far = if compact(window) { 34. } else { 92. };
+                let far = if narrow { 34. } else { 92. };
                 let shape: Vec<_> = (0..=STEPS)
                     .map(|step| {
                         let x = step as f32 / STEPS as f32;
@@ -281,11 +288,11 @@ fn knot(can: &Bounds<Pixels>, x: f32, y: f32) -> Point<Pixels> {
     can.origin + point(can.size.width * x, can.size.height * y)
 }
 
-fn along(from: Point<Pixels>, to: Point<Pixels>, x: f32, slack: f32, away: f32) -> Point<Pixels> {
+fn along(from: Point<Pixels>, to: Point<Pixels>, x: f32, sag: Point<Pixels>, away: f32) -> Point<Pixels> {
     let span = to - from;
     let length = (span.magnitude() as f32).max(1.);
     let normal = point(span.y * (-1. / length), span.x * (1. / length));
-    from + span * x + normal * away + point(px(0.), px(slack * 4. * x * (1. - x)))
+    from + span * x + normal * away + sag * (4. * x * (1. - x))
 }
 
 fn trace(points: &[Point<Pixels>], mut path: PathBuilder) -> Option<Path> {
