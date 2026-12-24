@@ -2,10 +2,13 @@
 mod android;
 mod app;
 mod assets;
+mod card;
+mod clock;
 mod cord;
 mod input;
 mod linen;
 mod people;
+mod photo;
 mod screen;
 mod sheet;
 mod shelf;

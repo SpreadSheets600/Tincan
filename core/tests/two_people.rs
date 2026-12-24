@@ -15,6 +15,7 @@ struct Person {
     events: UnboundedReceiver<Event>,
     id: EndpointId,
     link: Link,
+    past: Vec<Shown>,
 }
 
 impl Person {
@@ -30,12 +31,17 @@ impl Person {
             _ => None,
         })
         .await;
+        let past = wait(&mut events, |event| match event {
+            Event::Past(past) => Some(past),
+            _ => None,
+        })
+        .await;
         let link = wait(&mut events, |event| match event {
             Event::Link(link) if !link.addr.is_empty() => Some(link),
             _ => None,
         })
         .await;
-        Self { home, handle, events, id, link }
+        Self { home, handle, events, id, link, past }
     }
 
     async fn leave(self) -> TempDir {
@@ -249,12 +255,7 @@ async fn who_was_away_hears_from_who_was_there() {
     chidi.transfer(|flow| matches!(flow, Flow::Kept(_))).await;
     assert!(fs::read(chidi.downloads().join("photos/lake.jpg")).unwrap() == photo);
 
-    let mut chidi = Person::back(chidi.leave().await, "Chidi").await;
-    let past = wait(&mut chidi.events, |event| match event {
-        Event::Past(past) => Some(past),
-        _ => None,
-    })
-    .await;
+    let past = Person::back(chidi.leave().await, "Chidi").await.past;
     assert!(matches!(&past[0], Shown::Said(said) if said.text == "we are at the lake"));
     assert!(matches!(&past[1], Shown::Files(transfer) if matches!(transfer.flow, Flow::Kept(_))));
 }

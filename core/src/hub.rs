@@ -1264,10 +1264,11 @@ impl Hub {
 
     fn lose(&mut self, id: EndpointId, why: Option<String>) {
         let Some(peer) = self.peers.remove(&id) else { return };
-        let conn = peer.conn;
+        let (conn, out) = (peer.conn, peer.out);
         tokio::spawn(async move {
             tokio::time::sleep(TICK).await;
             conn.close(VarInt::from_u32(0), b"bye");
+            drop(out);
         });
         let keys: Vec<_> = self.jobs.keys().filter(|key| key.peer == id).copied().collect();
         for key in keys {
