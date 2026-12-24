@@ -123,7 +123,7 @@ click 1062 68
 sleep 5
 shoot 06-call
 audible
-act mousemove 794 690 click 1
+click 820 678
 sleep 2
 shoot 06-screen-filled
 act key Escape
