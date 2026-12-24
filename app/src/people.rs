@@ -197,10 +197,6 @@ impl People {
         faces
     }
 
-    pub fn is_open(&self, id: EndpointId) -> bool {
-        self.met.get(&id).is_some_and(|(_, standing)| *standing == Standing::Open)
-    }
-
     pub fn others(&self, place: Place) -> Vec<Face> {
         match place {
             Place::Peer(id) => vec![self.face(id)],

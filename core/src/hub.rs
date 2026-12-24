@@ -290,7 +290,7 @@ enum News {
     Failed(EndpointId, bool, String),
     Message(EndpointId, usize, Message),
     Stream(EndpointId, u8, u64, RecvStream),
-    Closed(EndpointId, usize, String),
+    Closed { id: EndpointId, conn: usize, why: String, on_purpose: bool },
     Gathered(Place, Result<(Vec<Item>, [u8; 32])>),
     Sent(TransferKey, u32, Result<End>),
     Taken(TransferKey, u32, End),
@@ -1334,12 +1334,10 @@ impl Hub {
             }
             News::Stream(id, SCREEN, _, stream) => self.watch(id, stream),
             News::Stream(..) => {}
-            News::Closed(id, conn, why) => {
+            News::Closed { id, conn, why, on_purpose } => {
                 if self.peers.get(&id).is_some_and(|peer| peer.conn.stable_id() == conn) {
                     log::info!("{id} left: {why}");
-                    let ended = self.peers.get(&id).and_then(|peer| peer.conn.close_reason());
-                    if matches!(ended, Some(ConnectionError::ApplicationClosed(end)) if end.error_code == VarInt::from_u32(0))
-                    {
+                    if on_purpose {
                         self.part(id);
                     }
                     self.lose(id, None);
@@ -1893,8 +1891,12 @@ async fn read_all(conn: Connection, mut recv: RecvStream, news: mpsc::Sender<New
             Err(error) => break format!("{error:#}"),
         }
     };
+    let on_purpose = matches!(
+        conn.close_reason(),
+        Some(ConnectionError::ApplicationClosed(end)) if end.error_code == VarInt::from_u32(0)
+    );
     conn.close(VarInt::from_u32(0), b"bye");
-    news.send(News::Closed(id, stable, why)).await.ok();
+    news.send(News::Closed { id, conn: stable, why, on_purpose }).await.ok();
 }
 
 async fn take_voice(conn: Connection, mixer: Arc<Mixer>) {
