@@ -118,14 +118,18 @@ mod tests {
         let path = folder.path().join("tone.wav");
         std::fs::write(&path, wave).unwrap();
         let play = format!("(New-Object System.Media.SoundPlayer '{}').PlaySync()", path.display());
-        let mut player =
-            Command::new("powershell").args(["-NoProfile", "-Command", &play]).stdout(Stdio::null()).spawn().unwrap();
+        let run = |script: &str| {
+            Command::new("powershell").args(["-NoProfile", "-Command", script]).stdout(Stdio::null()).spawn().unwrap()
+        };
+        let (mut player, mut silent) = (run(&play), run("Start-Sleep 60"));
         std::thread::sleep(Duration::from_secs(2));
-        let everything = overheard(Heard::AllBut(std::process::id()));
+        let everything = overheard(Heard::AllBut(silent.id()));
         let chosen = overheard(Heard::Only(player.id()));
         let others = overheard(Heard::AllBut(player.id()));
-        player.kill().ok();
-        player.wait().ok();
+        for program in [&mut player, &mut silent] {
+            program.kill().ok();
+            program.wait().ok();
+        }
         assert!(everything > 50 && chosen > 50 && others < 5);
     }
 }
