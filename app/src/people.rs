@@ -9,6 +9,8 @@ use tincan_core::{
     Transfer, TransferKey,
 };
 
+const MOMENT: u64 = 3000;
+
 pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
 }
@@ -256,14 +258,20 @@ impl People {
         }
         let talk = self.talks.get(&place).filter(|talk| talk.unread > 0)?;
         talk.entries.iter().rev().find_map(|entry| match &entry.what {
-            What::Text { text, .. } => Some(text.to_string()),
-            What::File(_) => Some("Sent you files".into()),
-            What::Note(_) => None,
+            What::Text { from, text, .. } if self.me != Some(*from) => Some(text.to_string()),
+            What::File(key) if self.moving.get(key).is_some_and(|moving| !moving.transfer.mine) => {
+                Some("Sent you files".into())
+            }
+            _ => None,
         })
     }
 
     pub fn note(&mut self, place: Place, text: impl Into<String>) {
         self.talk(place).add(now(), What::Note(text.into()));
+    }
+
+    pub fn greet(&mut self, place: Place, text: String) {
+        self.talk(place).add(now().saturating_sub(MOMENT), What::Note(text));
     }
 
     pub fn line(&self, face: &Face) -> Option<Line> {

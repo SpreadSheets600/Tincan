@@ -409,7 +409,7 @@ impl Root {
         let mut below = Vec::new();
         let content = match &entry.what {
             What::Note(text) => {
-                let note = div().max_w(px(440.)).text_center().child(text.clone());
+                let note = div().min_w_0().max_w(px(440.)).text_center().child(text.clone());
                 let note = div()
                     .w_full()
                     .py(px(12.))

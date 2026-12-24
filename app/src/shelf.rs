@@ -36,11 +36,17 @@ impl Root {
             .when(nobody && list.is_some(), |el| {
                 el.child(div().child("Nobody is on this list yet. Press the list button to add friends."))
             })
-            .when(!connected.is_empty(), |el| el.child(self.shelf("Connected", connected, window, cx)))
-            .when(!own.is_empty(), |el| el.child(self.shelf("Your devices", own, window, cx)))
-            .when(!online.is_empty(), |el| el.child(self.shelf("Online", online, window, cx)))
-            .when(has_groups, |el| el.child(self.groups(window, cx)))
-            .when(!away.is_empty(), |el| el.child(self.shelf("Away", away, window, cx)));
+            .child(
+                div()
+                    .flex()
+                    .map(|el| if compact(window) { el.flex_col() } else { el.flex_wrap().items_start().gap_x(px(64.)) })
+                    .gap_y(px(30.))
+                    .when(!connected.is_empty(), |el| el.child(self.shelf("Connected", connected, window, cx)))
+                    .when(!own.is_empty(), |el| el.child(self.shelf("Your devices", own, window, cx)))
+                    .when(!online.is_empty(), |el| el.child(self.shelf("Online", online, window, cx)))
+                    .when(has_groups, |el| el.child(self.groups(window, cx)))
+                    .when(!away.is_empty(), |el| el.child(self.shelf("Away", away, window, cx))),
+            );
         div()
             .id("shelf")
             .relative()
@@ -378,6 +384,7 @@ fn spot(
 
 fn spread(name: &'static str, patches: Vec<AnyElement>, cx: &App) -> Div {
     div()
+        .max_w_full()
         .flex()
         .flex_col()
         .gap(px(16.))

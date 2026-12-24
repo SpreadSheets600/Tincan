@@ -80,6 +80,7 @@ impl Root {
                 follow_system(window.appearance(), cx);
                 cx.notify();
             }),
+            cx.on_focus_lost(window, |root, window, cx| window.focus(&root.focus, cx)),
             cx.on_app_quit(|root, _| {
                 let closed = root.handle.quit();
                 async move { drop(closed.await) }
@@ -136,10 +137,10 @@ impl Root {
                 let face = self.people.face(*id);
                 if self.people.is_new(*id) {
                     let note = format!(
-                        "This is your first time together. Press {}’s picture to check that it is really them.",
+                        "This is your first time together. Open the details at the top to check that it is really {}.",
                         face.name
                     );
-                    self.people.note(place, note);
+                    self.people.greet(place, note);
                 }
                 if self.page != Some(place) {
                     self.say(format!("Connected to {}", face.name), cx);
