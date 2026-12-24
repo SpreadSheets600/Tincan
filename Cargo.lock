@@ -7583,6 +7583,7 @@ dependencies = [
  "iroh-mdns-address-lookup",
  "log",
  "n0-future",
+ "noq-proto",
  "openh264",
  "opus",
  "postcard",

@@ -15,6 +15,7 @@ use iroh::{
 };
 use iroh_mdns_address_lookup::{DiscoveryEvent, MdnsAddressLookup};
 use n0_future::boxed::BoxStream;
+use noq_proto::congestion::Bbr3Config;
 use std::{
     collections::HashSet,
     net::{Ipv4Addr, Ipv6Addr},
@@ -127,6 +128,7 @@ impl Net {
 
 fn transport() -> QuicTransportConfig {
     QuicTransportConfig::builder()
+        .congestion_controller_factory(Arc::new(Bbr3Config::default()))
         .stream_receive_window(WINDOW.into())
         .receive_window((WINDOW * 2).into())
         .send_window(u64::from(WINDOW))
