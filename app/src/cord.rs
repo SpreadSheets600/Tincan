@@ -1,5 +1,6 @@
 use crate::can::Places;
 use crate::theme::{paint, palette};
+use crate::ui::compact;
 use gpui::{prelude::*, *};
 use std::{collections::HashMap, time::Instant};
 use tincan_core::EndpointId;
@@ -215,11 +216,12 @@ impl Cords {
                 dot(from, 5., colors.thread, window);
                 dot(end, 9., colors.thread, window);
             } else {
+                let far = if compact(window) { 26. } else { 74. };
                 let shape: Vec<_> = (0..=STEPS)
                     .map(|step| {
                         let x = step as f32 / STEPS as f32;
                         let rise = -30. * (x * 2.6).sin() + 78. * x.powi(3);
-                        from + point(px(72. * x + 7. * (x * 9.).sin()), px(rise))
+                        from + point(px(far * x), px(rise))
                     })
                     .collect();
                 twine(&shape, 3.5, colors.thread, colors.fibre, window);
