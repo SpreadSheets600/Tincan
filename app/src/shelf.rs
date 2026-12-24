@@ -176,6 +176,7 @@ impl Root {
     fn dock(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let narrow = compact(window);
+        let tight = !narrow && window.viewport_size().width < px(1040.);
         let saved = &self.people.saved;
         let mine = self.me.map(|me| {
             pressable(div().id("mood"), "Change how friends see you", cx)
@@ -212,8 +213,10 @@ impl Root {
                 .child(icon(name, 18., colors.on_tin))
         };
         let gather = on_tin("gather", "users", "New group", cx)
-            .px(px(14.))
-            .child("New group")
+            .map(|el| match tight {
+                true => el.tooltip(|_, cx| cx.new(|_| Tip("New group")).into()),
+                false => el.px(px(14.)).child("New group"),
+            })
             .on_click(cx.listener(|root, _, window, cx| root.open_gather(window, cx)));
         let settings = on_tin("settings", "settings", "Settings", cx)
             .tooltip(|_, cx| cx.new(|_| Tip("Settings")).into())
@@ -290,7 +293,7 @@ impl Root {
                     .child(div().flex().gap(px(6.)).child(copy).child(settings)),
             )
             .child(acts)
-            .child(field.w(px(280.)))
+            .child(field.flex_none().w(px(if tight { 210. } else { 280. })))
     }
 }
 
