@@ -61,7 +61,11 @@ open() {
         "$app" >"$out/$look-$size.log" 2>&1 &
     window=$!
     running+=("$window")
-    sleep 8
+    for _ in $(seq 40); do
+        [ "$(DISPLAY=:77 import -window root -format %k info:)" -gt 1 ] && break
+        sleep 1
+    done
+    sleep 7
 }
 
 shoot() {
