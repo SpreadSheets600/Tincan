@@ -140,7 +140,7 @@ impl Root {
             .gap(px(24.))
             .child(
                 div().flex().flex_col().gap(px(8.)).child(div().font_weight(FontWeight::SEMIBOLD).child("Your name")).child(
-                    div().flex().gap(px(8.)).child(well(name, cx).flex_1().min_w_0()).child(rename),
+                    div().flex().gap(px(8.)).child(well(name, cx).flex_1().min_w_0()).child(rename.h(px(44.))),
                 ),
             )
             .child(
