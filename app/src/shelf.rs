@@ -105,7 +105,7 @@ impl Root {
         let figure = div()
             .relative()
             .child(patch(id, SIDE))
-            .children(presence(&face, 22., colors.ground))
+            .children(presence(&face, 22., colors.ground, colors))
             .when(!face.is_here(), |el| el.opacity(0.5))
             .with_spring(
                 "lift",

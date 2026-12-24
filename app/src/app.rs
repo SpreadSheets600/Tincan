@@ -70,7 +70,7 @@ impl Root {
         .detach();
         follow_system(window.appearance(), cx);
         let composer = cx.new(|cx| TextField::new("Write something", cx));
-        let find_field = cx.new(|cx| TextField::new("Find a friend or username", cx));
+        let find_field = cx.new(|cx| TextField::new("Friend or username", cx));
         let watching = vec![
             cx.subscribe_in(&composer, window, |root: &mut Self, _, event, window, cx| match event {
                 FieldEvent::Submitted => root.say_it(window, cx),
@@ -302,7 +302,7 @@ impl Root {
             self.drop_draft(window, cx);
             self.previews.clear(cx);
         }
-        if page.is_some() && !self.find_field.read(cx).text().is_empty() {
+        if !self.find_field.read(cx).text().is_empty() {
             self.find_field.update(cx, |field, cx| field.set_text("", window, cx));
         }
         self.page = page;
@@ -773,6 +773,8 @@ impl Render for Root {
                     root.close_sheet(cx);
                 } else if root.draft != Draft::New {
                     root.drop_draft(window, cx);
+                } else if root.sought(cx).is_some() {
+                    root.go(root.page, window, cx);
                 } else {
                     match root.page {
                         Some(_) => root.go(None, window, cx),
