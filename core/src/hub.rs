@@ -45,6 +45,7 @@ const RINGS_FOR: Duration = Duration::from_secs(120);
 const RELAY_WITHIN: Duration = Duration::from_secs(8);
 const UNANSWERED: Duration = Duration::from_secs(30);
 const IDLE: Duration = Duration::from_secs(60);
+const MENDS_AFTER: Duration = Duration::from_secs(1);
 const BEAT: Duration = Duration::from_millis(40);
 const GOODBYE: &[u8] = b"bye";
 
@@ -247,11 +248,22 @@ struct Job {
     task: Option<AbortHandle>,
     run: u32,
     taking: u64,
+    cut: Option<Instant>,
 }
 
 impl Job {
     fn new(transfer: Transfer, items: Arc<Vec<Item>>) -> Self {
-        Self { transfer, done: Arc::default(), told: 0, items, intake: None, task: None, run: 0, taking: random() }
+        Self {
+            transfer,
+            done: Arc::default(),
+            told: 0,
+            items,
+            intake: None,
+            task: None,
+            run: 0,
+            taking: random(),
+            cut: None,
+        }
     }
 
     fn is_fetched(&self) -> bool {
@@ -263,6 +275,7 @@ impl Job {
             task.abort();
         }
         self.run += 1;
+        self.cut = None;
         self.transfer.flow = flow;
     }
 }
@@ -427,7 +440,10 @@ async fn run(
                 }
             }
             Some(news) = arrives.recv() => hub.learn(news),
-            _ = tick.tick() => hub.report(),
+            _ = tick.tick() => {
+                hub.report();
+                hub.mend();
+            }
             _ = beat.tick(), if hub.call.is_some() || hub.test.is_some() => hub.tell_levels(),
             _ = again.tick() => {
                 hub.rest();
@@ -1353,8 +1369,14 @@ impl Hub {
                 self.say(key.peer, Message::Stop { id: key.id });
                 self.finish(key, Flow::Stopped(format!("{error:#}")));
             }
-            News::Sent(key, _, Ok(End::Cut)) | News::Taken(key, _, End::Cut) => {
+            News::Sent(key, _, Ok(End::Cut)) => {
                 self.halt(key, Flow::Waiting);
+            }
+            News::Taken(key, _, End::Cut) => {
+                if let Some(job) = self.jobs.get_mut(&key) {
+                    job.task = None;
+                    job.cut = Some(Instant::now());
+                }
             }
             News::Sent(_, _, Ok(End::Whole)) => {}
             News::Taken(key, _, End::Whole) => {
@@ -1814,6 +1836,7 @@ impl Hub {
             news.send(News::Taken(key, run, end)).await.ok();
         });
         job.task = Some(task.abort_handle());
+        job.cut = None;
     }
 
     fn is_run(&self, key: TransferKey, run: u32) -> bool {
@@ -1830,6 +1853,14 @@ impl Hub {
         let transfer = job.transfer.clone();
         self.tell(Event::Transfer(transfer));
         true
+    }
+
+    fn mend(&mut self) {
+        let is_cut = |job: &Job| job.cut.is_some_and(|since| since.elapsed() > MENDS_AFTER);
+        for key in self.jobs.iter().filter(|(_, job)| is_cut(job)).map(|(key, _)| *key).collect::<Vec<_>>() {
+            self.halt(key, Flow::Waiting);
+            self.resume(key);
+        }
     }
 
     fn resume(&mut self, key: TransferKey) {

@@ -331,6 +331,10 @@ async fn a_paused_folder_goes_on_and_arrives_whole() {
     ben.transfer(|flow| *flow == Flow::Paused).await;
     ann.handle.tell(Command::Resume(mirrored));
     ben.transfer(|flow| *flow == Flow::Going).await;
+    for _ in 0..10 {
+        ben.handle.tell(Command::Pause(key));
+        ben.handle.tell(Command::Resume(key));
+    }
     ben.transfer(|flow| matches!(flow, Flow::Kept(_))).await;
     ann.transfer(|flow| matches!(flow, Flow::Kept(_))).await;
     assert!(fs::read(ben.downloads().join("trip/a.bin")).unwrap() == first);
