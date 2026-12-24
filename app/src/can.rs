@@ -61,7 +61,7 @@ impl Round {
         f32::from(self.bounds.size.width) * TILT
     }
 
-    fn patch(&self, across: (f32, f32), down: impl Fn(f32) -> (f32, f32)) -> Option<Path<Pixels>> {
+    fn patch(&self, across: (f32, f32), down: impl Fn(f32) -> (f32, f32)) -> Option<Path> {
         const STEPS: usize = 24;
         let x = |step: usize| across.0 + (across.1 - across.0) * step as f32 / STEPS as f32;
         let top = (0..=STEPS).map(|step| self.at(x(step), down(x(step)).0));
@@ -72,7 +72,7 @@ impl Round {
         path.build().ok()
     }
 
-    fn lid(&self, inset: f32) -> Option<Path<Pixels>> {
+    fn lid(&self, inset: f32) -> Option<Path> {
         let Bounds { origin, size } = self.bounds;
         let radii = point(size.width / 2. - px(inset), px(self.bow() - inset * TILT * 3.));
         let left = point(origin.x + px(inset), origin.y + px(self.bow()));
@@ -88,7 +88,7 @@ impl Round {
 
 fn draw(bounds: Bounds<Pixels>, paint: Paint, tin: Tin, pattern: u8, window: &mut Window) {
     let round = Round { bounds };
-    let mut fill = |path: Option<Path<Pixels>>, color: Background| {
+    let mut fill = |path: Option<Path>, color: Background| {
         if let Some(path) = path {
             window.paint_path(path, color);
         }

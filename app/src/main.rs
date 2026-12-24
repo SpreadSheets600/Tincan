@@ -14,7 +14,7 @@ mod ui;
 
 use anyhow::{Context as _, Result};
 use gpui::{
-    App, Bounds, Pixels, Size, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions, prelude::*, px, size,
+    Bounds, Pixels, Size, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions, prelude::*, px, size,
 };
 use std::path::PathBuf;
 use tincan_core::{Handle, Saved};

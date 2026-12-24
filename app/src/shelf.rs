@@ -4,7 +4,7 @@ use crate::people::Face;
 use crate::theme::palette;
 use crate::ui::*;
 use gpui::{prelude::*, *};
-use tincan_core::{Command, EndpointId, Place, Standing};
+use tincan_core::{Command, EndpointId, Place};
 
 const TALL: f32 = 128.;
 const ROOM: f32 = 148.;

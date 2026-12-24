@@ -221,7 +221,7 @@ fn along(from: Point<Pixels>, to: Point<Pixels>, x: f32, slack: f32, away: f32) 
     from + span * x + normal * away + point(px(0.), px(slack * 4. * x * (1. - x)))
 }
 
-fn trace(points: &[Point<Pixels>], mut path: PathBuilder) -> Option<Path<Pixels>> {
+fn trace(points: &[Point<Pixels>], mut path: PathBuilder) -> Option<Path> {
     let (first, last) = (points.first()?, points.last()?);
     if points.len() < 2 {
         return None;
