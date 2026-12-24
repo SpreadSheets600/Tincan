@@ -6,7 +6,7 @@ use crate::{
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use futures::StreamExt;
 use iroh::{
-    Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey, Watcher,
+    Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey, TransportAddr, Watcher,
     address_lookup::{AddressLookup, EndpointData, Error as LookupError, Item as Found},
     endpoint::{
         BindOpts, Builder, Connection, Incoming, IncomingAddr, QuicTransportConfig, RecvStream, SendStream, VarInt,
@@ -91,7 +91,7 @@ impl Net {
         let mut tasks = JoinSet::new();
         tasks.spawn(watch(endpoint.clone(), heard.clone()));
         tasks.spawn(listen(endpoint.clone(), saved.name.clone(), welcome, heard.clone()));
-        match MdnsAddressLookup::builder().service_name("tincan").build(endpoint.id()) {
+        match MdnsAddressLookup::builder().advertise(!saved.hidden).service_name("tincan").build(endpoint.id()) {
             Ok(mdns) => {
                 endpoint.address_lookup()?.add(Shout { mdns: mdns.clone(), name: saved.name.clone() });
                 tasks.spawn(look_around(mdns, heard));
@@ -181,7 +181,9 @@ async fn answer(incoming: Incoming, hello: Message) -> Result<Opened> {
     Ok(Opened { conn, send, recv, name, addr, mine: false })
 }
 
-pub async fn call(endpoint: Endpoint, addr: EndpointAddr, name: String) -> Result<Opened> {
+pub async fn call(endpoint: Endpoint, mut addr: EndpointAddr, name: String) -> Result<Opened> {
+    let relays = RelayMode::Default.relay_map();
+    addr.addrs.retain(|addr| !matches!(addr, TransportAddr::Relay(url) if !relays.contains(url)));
     let calling = async {
         let conn = endpoint.connect(addr, ALPN).await?;
         direct(&conn).await?;

@@ -42,6 +42,7 @@ pub struct Saved {
     pub username: Option<String>,
     pub online: bool,
     pub greeted: bool,
+    pub hidden: bool,
     pub port: u16,
     pub downloads: PathBuf,
     pub friends: Vec<Friend>,

@@ -100,6 +100,7 @@ pub enum Reach {
 pub enum Command {
     Rename(String),
     Online(bool),
+    Hide(bool),
     Claim(String),
     Find(String),
     Downloads(PathBuf),
@@ -550,6 +551,10 @@ impl Hub {
                 }
                 self.keep_and_tell();
             }
+            Command::Hide(hidden) => {
+                self.saved.hidden = hidden;
+                return self.reopen().await;
+            }
             Command::Claim(name) if !is_username(&name) => self.tell(Event::Taken(name)),
             Command::Claim(name) if self.reach == Reach::Online => self.ask(Ask::Claim { name }),
             Command::Claim(name) => {
@@ -967,7 +972,7 @@ impl Hub {
                 let Some(place) = place else {
                     return self.say(id, Message::Answer { id: transfer, yes: false });
                 };
-                let names = names.iter().take(MOST_NAMES).map(|name| name.chars().take(200).collect()).collect();
+                let names = names.iter().take(MOST_NAMES).map(|name| wire::plain(name, 200)).collect();
                 self.begin(
                     Transfer { key, place, mine: false, names, files, bytes, flow: Flow::Offered },
                     Arc::default(),
@@ -1268,7 +1273,7 @@ impl Hub {
             return;
         };
         if yes {
-            let (intake, writing) = files::intake(self.saved.downloads.clone(), job.transfer.bytes);
+            let (intake, writing) = files::intake(self.saved.downloads.clone(), job.transfer.files, job.transfer.bytes);
             job.intake = Some(intake);
             job.transfer.flow = Flow::Going;
             let (transfer, news) = (job.transfer.clone(), self.news.clone());

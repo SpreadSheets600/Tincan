@@ -38,9 +38,16 @@ pub enum Message {
     Seen,
 }
 
+pub fn turns_text(c: char) -> bool {
+    matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+pub fn plain(text: &str, most: usize) -> String {
+    text.chars().filter(|c| !c.is_control() && !turns_text(*c)).take(most).collect()
+}
+
 pub fn tidy(name: &str) -> String {
-    let name: String = name.chars().filter(|c| !c.is_control()).take(LONGEST_NAME).collect();
-    match name.trim() {
+    match plain(name, LONGEST_NAME).trim() {
         "" => "Someone".into(),
         name => name.into(),
     }

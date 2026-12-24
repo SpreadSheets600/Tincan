@@ -170,9 +170,10 @@ pub struct Intake {
     pub taken: Arc<AtomicU64>,
 }
 
-pub fn intake(into: PathBuf, most: u64) -> (Intake, JoinHandle<Result<Vec<PathBuf>>>) {
+pub fn intake(into: PathBuf, files: u64, bytes: u64) -> (Intake, JoinHandle<Result<Vec<PathBuf>>>) {
     let (tx, rx) = mpsc::channel(AHEAD);
-    let writing = tokio::task::spawn_blocking(move || keep(Inlet { rx, piece: Vec::new(), at: 0 }, &into, most));
+    let writing =
+        tokio::task::spawn_blocking(move || keep(Inlet { rx, piece: Vec::new(), at: 0 }, &into, files, bytes));
     (Intake { tx, taken: Arc::default() }, writing)
 }
 
@@ -239,13 +240,14 @@ impl Inlet {
     }
 }
 
-fn keep(mut inlet: Inlet, into: &Path, most: u64) -> Result<Vec<PathBuf>> {
+fn keep(mut inlet: Inlet, into: &Path, mut files: u64, bytes: u64) -> Result<Vec<PathBuf>> {
     fs::create_dir_all(into).with_context(|| format!("{} could not be made", into.display()))?;
     let mut places = HashMap::new();
     let mut kept = Vec::new();
-    let mut left = most;
+    let mut left = bytes;
     while inlet.more() {
         let header = inlet.header()?;
+        files = files.checked_sub(1).context("More arrived than was offered.")?;
         left = left.checked_sub(header.size).context("More arrived than was offered.")?;
         let mut parts = safe_parts(&header.name)?.into_iter();
         let first = parts.next().context("A file had no name.")?;
@@ -263,9 +265,20 @@ fn keep(mut inlet: Inlet, into: &Path, most: u64) -> Result<Vec<PathBuf>> {
             return Err(error);
         }
         fs::rename(&part, &path)?;
+        #[cfg(windows)]
+        mark_as_foreign(&path);
     }
     ensure!(left == 0, "The connection ended before everything had arrived.");
     Ok(kept)
+}
+
+#[cfg(windows)]
+fn mark_as_foreign(path: &Path) {
+    let mut mark = path.as_os_str().to_owned();
+    mark.push(":Zone.Identifier");
+    if let Err(error) = fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n") {
+        log::info!("a file is not marked as someone else's: {error}");
+    }
 }
 
 fn write_to(path: &Path, inlet: &mut Inlet, mut left: u64) -> Result<()> {
@@ -284,8 +297,10 @@ pub fn safe_parts(name: &str) -> Result<Vec<String>> {
     for part in Path::new(name).components() {
         let Component::Normal(part) = part else { bail!("A file wanted to be outside the folder.") };
         let part = part.to_str().context("A file name could not be read.")?;
-        let part: String =
-            part.chars().map(|c| if c.is_control() || r#"<>:"|?*"#.contains(c) { '_' } else { c }).collect();
+        let part: String = part
+            .chars()
+            .map(|c| if c.is_control() || wire::turns_text(c) || r#"<>:"|?*"#.contains(c) { '_' } else { c })
+            .collect();
         let part = part.trim_end_matches([' ', '.']);
         ensure!(!part.is_empty(), "A file had a name that is not allowed.");
         let stem = part.split('.').next().unwrap_or(part).trim_end().to_ascii_uppercase();
@@ -320,6 +335,7 @@ mod tests {
         }
         assert_eq!(safe_parts("a/b c.txt").unwrap(), ["a", "b c.txt"]);
         assert_eq!(safe_parts("a.txt:hidden").unwrap(), ["a.txt_hidden"]);
+        assert_eq!(safe_parts("photo\u{202E}gpj.exe").unwrap(), ["photo_gpj.exe"]);
         assert_eq!(safe_parts("con.txt/COM1/com10").unwrap(), ["_con.txt", "_COM1", "com10"]);
     }
 }

@@ -128,6 +128,10 @@ impl Root {
                 if called {
                     self.go(Some(Place::Peer(*id)), window, cx);
                 }
+                if self.people.is_new(*id) {
+                    let note = "This is your first time together. Press the shield to check that it is really them.";
+                    self.people.note(Place::Peer(*id), note);
+                }
                 self.say(format!("Connected to {name}"), cx);
             }
             Event::Person { name, standing: Standing::Away(Some(why)), .. } => {

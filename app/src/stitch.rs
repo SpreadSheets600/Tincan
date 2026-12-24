@@ -370,7 +370,7 @@ pub fn weave(size: usize, cell: f32) -> Linen {
     for y in 0..size {
         for x in 0..size {
             let (u, v) = ((x as f32 + 0.5) / cell, (y as f32 + 0.5) / cell);
-            let over = (u.floor() + v.floor()) as usize % 2 == 0;
+            let over = ((u.floor() + v.floor()) as usize).is_multiple_of(2);
             let (a, b) = (u.fract() - 0.5, v.fract() - 0.5);
             let round = if over { 1. - 4. * a * a } else { 1. - 4. * b * b };
             let hole = (a.abs().max(b.abs()) * 2.).powi(6);

@@ -287,7 +287,6 @@ impl Root {
     fn settings(&self, name: Entity<TextField>, username: Entity<TextField>, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let saved = &self.people.saved;
-        let on = saved.online;
         let part = |heading: &'static str, about: String| {
             div()
                 .flex_1()
@@ -303,22 +302,26 @@ impl Root {
                 root.say("Your name is changed. Tincan connects to everyone again.", cx);
             }
         }));
-        let knob = div().size(px(22.)).rounded(px(8.)).bg(colors.on_thread).with_spring(
-            "knob",
-            SpringAnimation::new(lively()).to(if on { 20. } else { 0. }),
-            |el, x: f32| el.ml(px(x.max(0.))),
-        );
-        let switch = pressable(div().id("online"), "Reach people anywhere", cx)
-            .role(Role::Switch)
-            .aria_toggled(if on { Toggled::True } else { Toggled::False })
-            .flex_none()
-            .w(px(50.))
-            .h(px(30.))
-            .p(px(2.))
-            .rounded(px(12.))
-            .bg(if on { colors.thread } else { colors.ink.opacity(0.3) })
-            .child(knob)
-            .on_click(cx.listener(move |root, _, _, _| root.handle.tell(Command::Online(!on))));
+        let switch = |id: &'static str, label: &'static str, on: bool, command: fn(bool) -> Command| {
+            let knob = div().size(px(22.)).rounded(px(8.)).bg(colors.on_thread).with_spring(
+                "knob",
+                SpringAnimation::new(lively()).to(if on { 20. } else { 0. }),
+                |el, x: f32| el.ml(px(x.max(0.))),
+            );
+            pressable(div().id(id), label, cx)
+                .role(Role::Switch)
+                .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                .flex_none()
+                .w(px(50.))
+                .h(px(30.))
+                .p(px(2.))
+                .rounded(px(12.))
+                .bg(if on { colors.thread } else { colors.ink.opacity(0.3) })
+                .child(knob)
+                .on_click(cx.listener(move |root, _, _, _| root.handle.tell(command(!on))))
+        };
+        let online = switch("online", "Reach people anywhere", saved.online, Command::Online);
+        let hidden = switch("hidden", "Hide on this network", saved.hidden, Command::Hide);
         let folder = button("folder", "Change", Tone::Quiet, cx).on_click(cx.listener(|_, _, _, cx| {
             let options = PathPromptOptions { files: false, directories: true, multiple: false, prompt: None };
             let chosen = cx.prompt_for_paths(options);
@@ -361,7 +364,18 @@ impl Root {
                     .items_start()
                     .gap(px(16.))
                     .child(part("Reach people anywhere", ONLINE.into()))
-                    .child(switch),
+                    .child(online),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(16.))
+                    .child(part(
+                        "Hide on this network",
+                        "Nobody on the same network sees you by themselves. You still see them.".into(),
+                    ))
+                    .child(hidden),
             )
             .child(
                 div()
