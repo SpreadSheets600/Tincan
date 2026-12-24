@@ -50,12 +50,11 @@ impl Root {
         if let Some(cords) = &self.cords {
             cords.update(cx, |cords, cx| cords.show(lines, cx));
         }
-        let anyone = faces.iter().any(Face::is_open);
-        let can_write = anyone || self.can_wait(place);
+        let can_write = self.can_write(place);
         self.composer.update(cx, |field, cx| field.hint(self.people.hint(place, can_write), cx));
         let talk = self.people.talk(place);
         let (state, quiet) = (talk.list.clone(), talk.entries.is_empty());
-        let panels = self.has_panels(place, window);
+        let panels = self.is_watching(place);
         let root = cx.entity();
         let entries = list(state, move |ix, window, cx| root.update(cx, |root, cx| root.entry(place, ix, window, cx)))
             .size_full()
@@ -174,6 +173,7 @@ impl Root {
             .flex()
             .items_center()
             .gap(px(if narrow { 4. } else { 8. }))
+            .when(!has_titlebar(window) && self.may_have_side(window), |el| el.child(self.fold_button(colors.ink, cx)))
             .child(self.back(place, cx))
             .child(self.names(place, &faces, narrow, cx))
             .children(self.acts(place, &faces, cx));

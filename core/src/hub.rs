@@ -156,6 +156,7 @@ pub enum Command {
     Deafen(bool),
     Hold(bool),
     Play(Play),
+    Fold(bool),
     Volume(EndpointId, Kind, f32),
     Devices,
     Sound(Choice),
@@ -183,6 +184,7 @@ pub enum Event {
     Nearby(Vec<Nearby>),
     Online(HashSet<EndpointId>),
     Person { id: EndpointId, name: String, standing: Standing },
+    Relayed(EndpointId, bool),
     WantsFriend(EndpointId),
     Mood(EndpointId, Mood),
     Said(Said),
@@ -1137,6 +1139,10 @@ impl Hub {
                 self.saved.play = play;
                 self.keep_and_tell();
             }
+            Command::Fold(folded) => {
+                self.saved.folded = folded;
+                self.keep_and_tell();
+            }
             Command::Volume(id, kind, volume) => {
                 self.mixer.set_volume(id, kind, volume);
                 if kind == Kind::Voice {
@@ -1273,7 +1279,10 @@ impl Hub {
         let (out, outgoing) = mpsc::unbounded_channel();
         tokio::spawn(write_all(send, outgoing));
         tokio::spawn(read_all(conn.clone(), recv, self.news.clone()));
-        tokio::spawn(node::stay_direct(conn.clone()));
+        let events = self.events.clone();
+        tokio::spawn(node::follow_path(conn.clone(), move |relayed| {
+            events.unbounded_send(Event::Relayed(id, relayed)).ok();
+        }));
         let peer = Peer {
             conn,
             name: name.clone(),
