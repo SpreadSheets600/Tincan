@@ -7472,6 +7472,7 @@ dependencies = [
  "data-encoding",
  "futures",
  "getrandom 0.4.4",
+ "http",
  "iroh",
  "iroh-mdns-address-lookup",
  "log",
@@ -7481,9 +7482,11 @@ dependencies = [
  "postcard",
  "serde",
  "serde_json",
+ "sha2",
  "sonora",
  "tempfile",
  "tokio",
+ "tokio-websockets",
  "xcap",
 ]
 
@@ -7625,6 +7628,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-util",
+ "webpki-roots",
 ]
 
 [[package]]
