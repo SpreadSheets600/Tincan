@@ -206,10 +206,11 @@ impl Root {
     }
 
     pub fn mood_name(&self) -> &'static str {
+        let mood = self.people.saved.mood;
         match self.people.online {
-            Reach::Off => "Only on this network",
-            Reach::Trying => "Getting online",
-            Reach::Online => MOODS.iter().find(|(mood, ..)| *mood == self.people.saved.mood).map_or("", |mood| mood.2),
+            Reach::Off if mood == Mood::Ready => "Only on this network",
+            Reach::Trying if mood == Mood::Ready => "Getting online",
+            _ => MOODS.iter().find(|(name, ..)| *name == mood).map_or("", |mood| mood.2),
         }
     }
 
