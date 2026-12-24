@@ -80,15 +80,15 @@ impl TextField {
         Self { secret: true, ..Self::new(placeholder, cx) }
     }
 
-    fn shown(&self) -> SharedString {
+    fn visible(&self) -> SharedString {
         if self.secret { DOT.repeat(self.content.chars().count()).into() } else { self.content.clone() }
     }
 
-    fn to_shown(&self, ix: usize) -> usize {
+    fn masked(&self, ix: usize) -> usize {
         if self.secret { self.content[..ix].chars().count() * DOT.len() } else { ix }
     }
 
-    fn from_shown(&self, ix: usize) -> usize {
+    fn unmasked(&self, ix: usize) -> usize {
         if !self.secret {
             return ix;
         }
@@ -152,7 +152,7 @@ impl TextField {
 
     fn index_at(&self, position: Point<Pixels>) -> usize {
         let (Some(bounds), Some(line)) = (&self.bounds, &self.line) else { return 0 };
-        if self.content.is_empty() { 0 } else { self.from_shown(line.closest_index_for_x(position.x - bounds.left())) }
+        if self.content.is_empty() { 0 } else { self.unmasked(line.closest_index_for_x(position.x - bounds.left())) }
     }
 
     fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
@@ -360,9 +360,9 @@ impl EntityInputHandler for TextField {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let line = self.line.as_ref().filter(|line| line.text == self.shown())?;
+        let line = self.line.as_ref().filter(|line| line.text == self.visible())?;
         let range = self.range_from_utf16(&range);
-        let range = self.to_shown(range.start)..self.to_shown(range.end);
+        let range = self.masked(range.start)..self.masked(range.end);
         Some(Bounds::from_corners(
             point(bounds.left() + line.x_for_index(range.start), bounds.top()),
             point(bounds.left() + line.x_for_index(range.end), bounds.bottom()),
@@ -386,8 +386,8 @@ impl EntityInputHandler for TextField {
         _: &mut Context<Self>,
     ) -> Option<usize> {
         let at = self.bounds?.localize(&point)?;
-        let line = self.line.as_ref().filter(|line| line.text == self.shown())?;
-        Some(self.offset_to_utf16(self.from_shown(line.closest_index_for_x(at.x))))
+        let line = self.line.as_ref().filter(|line| line.text == self.visible())?;
+        Some(self.offset_to_utf16(self.unmasked(line.closest_index_for_x(at.x))))
     }
 }
 
@@ -439,7 +439,7 @@ impl Element for Line {
         let (text, color) = if field.content.is_empty() {
             (field.placeholder.clone(), colors.soft)
         } else {
-            (field.shown(), colors.ink)
+            (field.visible(), colors.ink)
         };
         let run = |len, underline| TextRun {
             len,
@@ -452,7 +452,7 @@ impl Element for Line {
         let composing = UnderlineStyle { color: Some(color), thickness: px(1.), wavy: false };
         let mut runs = match &field.marked {
             Some(marked) => {
-                let (start, end) = (field.to_shown(marked.start), field.to_shown(marked.end));
+                let (start, end) = (field.masked(marked.start), field.masked(marked.end));
                 vec![run(start, None), run(end - start, Some(composing)), run(text.len() - end, None)]
             }
             None => vec![run(text.len(), None)],
@@ -461,7 +461,7 @@ impl Element for Line {
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line = window.text_system().shape_line(text, font_size, &runs, None);
 
-        let x = |ix| bounds.left() + line.x_for_index(field.to_shown(ix));
+        let x = |ix| bounds.left() + line.x_for_index(field.masked(ix));
         let selection = (!field.selection.is_empty()).then(|| {
             let corners =
                 (point(x(field.selection.start), bounds.top()), point(x(field.selection.end), bounds.bottom()));
@@ -510,7 +510,7 @@ impl Render for TextField {
             .id("field")
             .role(Role::TextInput)
             .aria_label(self.placeholder.clone())
-            .aria_value(self.shown())
+            .aria_value(self.visible())
             .key_context("TextField")
             .track_focus(&self.focus)
             .cursor(CursorStyle::IBeam)
