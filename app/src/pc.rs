@@ -64,6 +64,7 @@ const ALT: u16 = 0x12;
 const LAST_MOUSE_BUTTON: u16 = 6;
 const LISTEN_FOR: u32 = WM_APP;
 const CORNER: i32 = 16;
+const BOTTOM: i32 = 1 << 20;
 const STAYS_IN_SIGHT: i32 = 60;
 
 pub enum News {
@@ -318,7 +319,7 @@ impl<V: Render> Float<V> {
     fn open(
         options: WindowOptions,
         over: HWND,
-        at: Option<(i32, i32)>,
+        (at, first): (Option<(i32, i32)>, (i32, i32)),
         cx: &mut Context<Root>,
         build: impl FnOnce(HWND, &mut Window, &mut App) -> Entity<V> + 'static,
     ) -> Self {
@@ -327,7 +328,7 @@ impl<V: Render> Float<V> {
         let window = cx.open_window(options, move |window, cx| {
             let hwnd = hwnd(window).unwrap_or_default();
             tell.set(hwnd);
-            put(hwnd, over, at);
+            put(hwnd, over, at, first);
             build(hwnd, window, cx)
         });
         Self { hwnd: known, window }
@@ -346,11 +347,12 @@ impl<V: Render> Float<V> {
     }
 }
 
-fn put(hwnd: HWND, over: HWND, at: Option<(i32, i32)>) {
-    let Some(screen) = screen_of(over) else { return };
-    let (left, top) = at.unwrap_or((CORNER, CORNER));
-    let left = (screen.left + left).min(screen.right - STAYS_IN_SIGHT).max(screen.left);
-    let top = (screen.top + top).min(screen.bottom - STAYS_IN_SIGHT).max(screen.top);
+fn put(hwnd: HWND, over: HWND, at: Option<(i32, i32)>, first: (i32, i32)) {
+    let (Some(screen), Some(window)) = (screen_of(over), sides(hwnd)) else { return };
+    let whole = (window.right - window.left + CORNER, window.bottom - window.top + CORNER);
+    let ((left, top), (wide, tall)) = at.map_or((first, whole), |at| (at, (STAYS_IN_SIGHT, STAYS_IN_SIGHT)));
+    let left = (screen.left + left).min(screen.right - wide).max(screen.left);
+    let top = (screen.top + top).min(screen.bottom - tall).max(screen.top);
     let how = SWP_FRAMECHANGED | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE) & !(WS_CAPTION.0 as isize) | WS_POPUP.0 as isize;
@@ -526,7 +528,7 @@ impl Root {
         match (self.people.on_call.zip(game), self.pc.small.is_some()) {
             (Some((place, game)), false) => {
                 let (root, voices, loose) = (cx.entity(), self.voices(place), self.pc.chatting.is_some());
-                let at = self.people.saved.play.voices_at;
+                let at = (self.people.saved.play.voices_at, (CORNER, CORNER));
                 self.pc.small = Some(Float::open(Small::options(), game, at, cx, move |hwnd, _, cx| {
                     let_clicks_through(hwnd, !loose);
                     cx.new(|cx| Small::new(root, voices, loose, cx))
@@ -549,8 +551,7 @@ impl Root {
         let (Some(game), Some(place)) = (self.pc.game, place) else { return };
         self.chat_with(place, cx);
         let root = cx.entity();
-        let beside = sides(game).map(|game| (CORNER, (game.bottom - game.top) / 2));
-        let at = self.people.saved.play.chat_at.or(beside);
+        let at = (self.people.saved.play.chat_at, (CORNER, BOTTOM));
         self.pc.over = Some(Float::open(Over::options(), game, at, cx, move |_, window, cx| {
             window.activate_window();
             cx.new(|cx| Over::new(root, window, cx))
