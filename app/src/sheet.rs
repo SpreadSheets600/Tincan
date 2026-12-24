@@ -168,7 +168,7 @@ impl Root {
                     Purpose::Enter(Account::Mine) => "Log in",
                     Purpose::Renew => "New password",
                 };
-                (heading, self.account(login, cx))
+                (heading, self.account(login, window, cx))
             }
             Sheet::Settings(name) => ("Settings", self.settings(name.clone(), cx)),
             Sheet::Share(shown) => ("What to share", self.share_choices(shown.as_deref(), cx)),
@@ -217,7 +217,7 @@ impl Root {
         Some(scrim)
     }
 
-    fn account(&self, login: &LogIn, cx: &mut Context<Self>) -> Div {
+    fn account(&self, login: &LogIn, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let (about, act, other) = match login.purpose {
             Purpose::Enter(Account::New) => (
@@ -251,11 +251,13 @@ impl Root {
             }))
         });
         let enters = login.purpose != Purpose::Renew;
+        let typing = window.viewport_size().height - edges(window).top - edges(window).bottom < px(620.);
+        let mine = self.me.filter(|_| !typing);
         div()
             .flex()
             .flex_col()
             .gap(px(14.))
-            .children(self.me.map(|me| div().flex().justify_center().child(patch(me, 112.))))
+            .children(mine.map(|me| div().flex().justify_center().child(patch(me, 112.))))
             .child(about)
             .when(enters, |el| el.child(well(login.username.clone(), cx)))
             .child(well(login.password.clone(), cx))

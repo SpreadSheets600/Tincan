@@ -290,7 +290,7 @@ impl Root {
                     .justify_center()
                     .text_color(colors.soft)
                     .text_size(px(13.))
-                    .child(text.clone())
+                    .child(div().max_w_full().text_center().child(text.clone()))
                     .into_any_element();
             }
             Entry::Text { from, text } => {
