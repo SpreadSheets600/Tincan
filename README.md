@@ -81,7 +81,8 @@ What changed is in the [releases](https://github.com/SpreadSheets600/Tincan/rele
 ## Good to know
 
 - Some networks allow no direct connection, mostly mobile ones. Then a free public relay passes everything on, locked so
-  that it cannot read it, and the chat says **Through a relay**. Big files take longer there, and screens are less sharp.
+  that it cannot read it, and the chat says **Through a relay**. It carries about 50 KB a second: enough to write and
+  talk, but a shared screen is small and coarse, and big files take hours.
 - A paused file goes on as long as both have Tincan open. Closing it starts the file over.
 - Android shows screens and plays their sound, but does not share its own.
 - On Wayland, the system chooses what can be shared.
