@@ -65,6 +65,8 @@ fn start(handle: Handle, events: UnboundedReceiver<Event>, cx: &mut App) {
         }),
         window_decorations: ui::wants_own_frame().then_some(WindowDecorations::Client),
         app_id: Some("tincan".into()),
+        #[cfg(target_os = "linux")]
+        icon: image::load_from_memory(include_bytes!("../../assets/icon.png")).ok().map(|icon| icon.to_rgba8().into()),
         ..Default::default()
     };
     cx.open_window(options, |window, cx| cx.new(|cx| app::Root::new(handle, events, window, cx)))
