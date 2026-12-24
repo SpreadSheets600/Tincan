@@ -7,7 +7,7 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use futures::StreamExt;
 use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey, TransportAddr, Watcher,
-    address_lookup::{AddressLookup, EndpointData, Error as LookupError, Item as Found},
+    address_lookup::{AddressLookup, EndpointData, EndpointInfo, Error as LookupError, Item as Found},
     endpoint::{
         BindOpts, Builder, Connection, Incoming, IncomingAddr, QuicTransportConfig, RecvStream, SendStream, VarInt,
         presets,
@@ -59,6 +59,7 @@ pub struct Net {
 struct Shout {
     mdns: MdnsAddressLookup,
     name: String,
+    heard: mpsc::Sender<Heard>,
 }
 
 impl AddressLookup for Shout {
@@ -69,7 +70,13 @@ impl AddressLookup for Shout {
     }
 
     fn resolve(&self, id: EndpointId) -> Option<BoxStream<Result<Found, LookupError>>> {
-        self.mdns.resolve(id)
+        let heard = self.heard.clone();
+        let tell = move |found: &Result<Found, LookupError>| {
+            if let Ok(found) = found {
+                heard.try_send(near(found.endpoint_info().clone())).ok();
+            }
+        };
+        Some(self.mdns.resolve(id)?.inspect(tell).boxed())
     }
 }
 
@@ -96,7 +103,11 @@ impl Net {
         tasks.spawn(listen(endpoint.clone(), saved.name.clone(), welcome, heard.clone()));
         match MdnsAddressLookup::builder().advertise(!saved.hidden).service_name("tincan").build(endpoint.id()) {
             Ok(mdns) => {
-                endpoint.address_lookup()?.add(Shout { mdns: mdns.clone(), name: saved.name.clone() });
+                endpoint.address_lookup()?.add(Shout {
+                    mdns: mdns.clone(),
+                    name: saved.name.clone(),
+                    heard: heard.clone(),
+                });
                 tasks.spawn(look_around(mdns, heard));
             }
             Err(error) => log::warn!("people nearby cannot be found: {error:#}"),
@@ -132,14 +143,16 @@ async fn watch(endpoint: Endpoint, heard: mpsc::Sender<Heard>) {
     }
 }
 
+fn near(info: EndpointInfo) -> Heard {
+    let name = info.user_data().map(|name| wire::tidy(name.as_ref())).unwrap_or_default();
+    Heard::Near(info.endpoint_id, name, info.into_endpoint_addr())
+}
+
 async fn look_around(mdns: MdnsAddressLookup, heard: mpsc::Sender<Heard>) {
     let mut events = mdns.subscribe().await;
     while let Some(event) = events.next().await {
         let news = match event {
-            DiscoveryEvent::Discovered { endpoint_info, .. } => {
-                let name = endpoint_info.user_data().map(|name| wire::tidy(name.as_ref())).unwrap_or_default();
-                Heard::Near(endpoint_info.endpoint_id, name, endpoint_info.into_endpoint_addr())
-            }
+            DiscoveryEvent::Discovered { endpoint_info, .. } => near(endpoint_info),
             DiscoveryEvent::Expired { endpoint_id } => Heard::Far(endpoint_id),
             _ => continue,
         };

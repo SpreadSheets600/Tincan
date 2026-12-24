@@ -255,7 +255,10 @@ async fn who_was_away_hears_from_who_was_there() {
     chidi.transfer(|flow| matches!(flow, Flow::Kept(_))).await;
     assert!(fs::read(chidi.downloads().join("photos/lake.jpg")).unwrap() == photo);
 
-    let past = Person::back(chidi.leave().await, "Chidi").await.past;
+    let mut chidi = Person::back(chidi.leave().await, "Chidi").await;
+    let is_ben = |event| matches!(event, Event::Nearby(near) if near.iter().any(|near| near.id == ben.id));
+    wait(&mut chidi.events, |event| is_ben(event).then_some(())).await;
+    let past = chidi.past;
     assert!(matches!(&past[0], Shown::Said(said) if said.text == "we are at the lake"));
     assert!(matches!(&past[1], Shown::Files(transfer) if matches!(transfer.flow, Flow::Kept(_))));
 }
