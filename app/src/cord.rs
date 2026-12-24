@@ -147,6 +147,16 @@ impl Cords {
         }
     }
 
+    pub fn hum(&mut self, levels: &[(EndpointId, f32)], cx: &mut Context<Self>) {
+        let mine = levels.iter().find(|(id, _)| *id == self.me).map_or(0., |(_, level)| *level);
+        for (id, level) in levels {
+            if let Some(strand) = self.strands.get_mut(id).filter(|_| level.max(mine) > 0.02) {
+                strand.hum = level.max(mine);
+                cx.notify();
+            }
+        }
+    }
+
     fn ends(&self, to: EndpointId) -> Option<(Point<Pixels>, Point<Pixels>)> {
         let places = self.places.borrow();
         let (mine, theirs) = (places.get(&self.me)?, places.get(&to)?);
