@@ -52,6 +52,7 @@ head -c 20000000 /dev/urandom >"$work/Village film.mkv"
 adb install "$apk"
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put global hide_error_dialogs 1
 adb shell cmd uimode night no
 sleep 20
 adb logcat -c
