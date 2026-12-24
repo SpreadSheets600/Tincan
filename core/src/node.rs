@@ -24,6 +24,7 @@ use std::{
 };
 use tokio::{sync::mpsc, task::JoinSet, time::timeout};
 
+const NOTHING_IN_COMMON: &str = "error 120";
 const PHONE: bool = cfg!(target_os = "android");
 const PATIENCE: Duration = Duration::from_secs(20);
 const PUNCH: Duration = Duration::from_secs(15);
@@ -203,7 +204,12 @@ pub async fn call(endpoint: Endpoint, mut addr: EndpointAddr, name: String, quie
     let relays = RelayMode::Default.relay_map();
     addr.addrs.retain(|addr| !matches!(addr, TransportAddr::Relay(url) if !relays.contains(url)));
     let calling = async {
-        let conn = endpoint.connect(addr, ALPN).await?;
+        let conn = endpoint.connect(addr, ALPN).await.map_err(|error| match format!("{error:#}") {
+            why if why.contains(NOTHING_IN_COMMON) => {
+                anyhow!("Your versions of Tincan do not match. You both need the newest one.")
+            }
+            _ => error.into(),
+        })?;
         direct(&conn).await?;
         let (mut send, mut recv) = conn.open_bi().await?;
         wire::write(&mut send, &Message::Hello { name, addr: endpoint.addr(), quiet, phone: PHONE }).await?;
