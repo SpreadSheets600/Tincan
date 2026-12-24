@@ -60,6 +60,12 @@ impl Root {
                     root.follow(&text, window, cx);
                 }
             }),
+            cx.observe_window_activation(window, |root, window, cx| {
+                if let Some(place) = root.page.filter(|_| window.is_window_active()) {
+                    root.people.talk(place).unread = 0;
+                    cx.notify();
+                }
+            }),
             cx.observe_window_appearance(window, |_, _, cx| {
                 follow_system(cx);
                 cx.notify();
@@ -349,7 +355,7 @@ impl Root {
             )
     }
 
-    fn asks(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn asks(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let mut cards: Vec<AnyElement> = Vec::new();
         for face in self.people.faces().into_iter().filter(|face| face.standing == Standing::Asking) {
             let id = face.id;
@@ -393,7 +399,8 @@ impl Root {
                 cx,
             ));
         }
-        div().absolute().top(px(48.)).right(px(20.)).flex().flex_col().gap(px(10.)).children(cards)
+        let wide = (window.viewport_size().width - px(24.)).min(px(380.));
+        div().absolute().top(px(48.)).right(px(12.)).w(wide).flex().flex_col().gap(px(10.)).children(cards)
     }
 
     fn ask(
@@ -421,7 +428,7 @@ impl Root {
             .flex()
             .items_center()
             .gap(px(16.))
-            .w(px(380.))
+            .w_full()
             .p(px(16.))
             .rounded(px(18.))
             .bg(colors.paper)
@@ -525,7 +532,15 @@ impl Render for Root {
                 .shadow_lg()
                 .child(text.clone());
             let key = ElementId::Name(format!("said-{text}").into());
-            div().absolute().bottom(px(92.)).left_0().right_0().flex().justify_center().child(arriving(key, toast))
+            div()
+                .absolute()
+                .top(px(50.))
+                .left_0()
+                .right_0()
+                .px(px(12.))
+                .flex()
+                .justify_center()
+                .child(arriving(key, toast))
         });
         let sheet = self.sheet_layer(cx);
         div()
@@ -557,7 +572,7 @@ impl Render for Root {
                     .child(div().relative().flex_1().min_w_0().h_full().child(page)),
             )
             .children(said)
-            .child(self.asks(cx))
+            .child(self.asks(window, cx))
             .children(sheet)
     }
 }

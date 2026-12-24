@@ -195,15 +195,26 @@ impl Cords {
                 dot(shape[step], 9., if bead.mine { paint(self.me).fill } else { tint }, window);
             }
         }
-        if let Some(end) = self.loose {
-            let mine = self.places.borrow().get(&self.me).copied();
-            if let Some(mine) = mine {
-                let from = point(mine.center().x, mine.top() + mine.size.height * 0.07);
+        let mine = self.places.borrow().get(&self.me).copied();
+        if let Some(mine) = mine.filter(|_| self.hang == Hang::Upright) {
+            let from = point(mine.center().x, mine.top() + mine.size.height * 0.07);
+            if let Some(end) = self.loose {
                 let shape: Vec<_> =
                     (0..=STEPS).map(|step| along(from, end, step as f32 / STEPS as f32, 34., 0.)).collect();
                 twine(&shape, 3.5, colors.thread, colors.fibre, window);
                 dot(from, 5., colors.thread, window);
                 dot(end, 9., colors.thread, window);
+            } else {
+                let shape: Vec<_> = (0..=STEPS)
+                    .map(|step| {
+                        let x = step as f32 / STEPS as f32;
+                        let rise = -30. * (x * 2.6).sin() + 78. * x.powi(3);
+                        from + point(px(72. * x + 7. * (x * 9.).sin()), px(rise))
+                    })
+                    .collect();
+                twine(&shape, 3.5, colors.thread, colors.fibre, window);
+                dot(from, 5., colors.thread, window);
+                dot(shape[STEPS], 7., colors.thread, window);
             }
         }
         moving
