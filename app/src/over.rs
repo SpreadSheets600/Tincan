@@ -16,7 +16,6 @@ pub struct Over {
     field: Entity<TextField>,
     scroll: ScrollHandle,
     said: usize,
-    was_active: bool,
     _watching: Vec<Subscription>,
 }
 
@@ -47,16 +46,8 @@ impl Over {
                     over.say_it(window, cx);
                 }
             }),
-            cx.observe_window_activation(window, |over, window, cx| {
-                if window.is_window_active() {
-                    over.was_active = true;
-                } else if over.was_active {
-                    over.root.update(cx, |root, cx| root.left_chat(cx));
-                }
-            }),
         ];
-        let mut over =
-            Self { root, field, scroll: ScrollHandle::new(), said: 0, was_active: false, _watching: watching };
+        let mut over = Self { root, field, scroll: ScrollHandle::new(), said: 0, _watching: watching };
         over.follow(cx);
         over
     }

@@ -99,6 +99,7 @@ pub struct Pc {
     game: Option<HWND>,
     small: Option<Float<Small>>,
     over: Option<Float<Over>>,
+    staying: Task<()>,
     pub chatting: Option<Place>,
     _minding: Task<()>,
     is_ringing: bool,
@@ -408,6 +409,7 @@ impl Pc {
             game: None,
             small: None,
             over: None,
+            staying: Task::ready(()),
             chatting: None,
             _minding: minding,
             is_ringing: false,
@@ -552,26 +554,39 @@ impl Root {
         self.chat_with(place, cx);
         let root = cx.entity();
         let at = (self.people.saved.play.chat_at, (CORNER, BOTTOM));
-        self.pc.over = Some(Float::open(Over::options(), game, at, cx, move |_, window, cx| {
-            window.activate_window();
+        self.pc.over = Some(Float::open(Over::options(), game, at, cx, move |hwnd, window, cx| {
+            if !unsafe { SetForegroundWindow(hwnd) }.as_bool() {
+                window.activate_window();
+            }
             cx.new(|cx| Over::new(root, window, cx))
         }));
         if let Some(small) = &self.pc.small {
             let_clicks_through(small.hwnd.get(), false);
         }
+        self.pc.staying = cx.spawn(async move |this, cx| {
+            let mut came = false;
+            loop {
+                cx.background_executor().timer(LETS_GO).await;
+                let left = this.update(cx, |root, cx| {
+                    let is_here = root.is_ours(unsafe { GetForegroundWindow() });
+                    let left = came && !is_here;
+                    came |= is_here;
+                    if left {
+                        root.shut_chat(false, cx);
+                    }
+                    left
+                });
+                if left.unwrap_or(true) {
+                    return;
+                }
+            }
+        });
     }
 
     pub fn chat_with(&mut self, place: Place, cx: &mut Context<Self>) {
         self.pc.chatting = Some(place);
         self.people.talk(place).unread = 0;
         cx.notify();
-    }
-
-    pub fn left_chat(&mut self, cx: &mut Context<Self>) {
-        let front = unsafe { GetForegroundWindow() };
-        if !front.is_invalid() && !self.is_ours(front) {
-            self.shut_chat(false, cx);
-        }
     }
 
     pub fn shut_chat(&mut self, to_game: bool, cx: &mut Context<Self>) {
