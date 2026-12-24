@@ -7594,6 +7594,7 @@ dependencies = [
  "tokio",
  "tokio-websockets",
  "wasapi",
+ "windows 0.62.2",
  "xcap",
 ]
 
