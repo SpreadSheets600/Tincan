@@ -647,6 +647,7 @@ impl Render for Root {
                 .relative()
                 .px(px(22.))
                 .py(px(14.))
+                .min_w_0()
                 .max_w(px(560.))
                 .rounded(px(12.))
                 .bg(colors.thread)
