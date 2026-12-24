@@ -7258,6 +7258,7 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
+ "image",
  "log",
  "tincan-core",
  "unicode-segmentation",

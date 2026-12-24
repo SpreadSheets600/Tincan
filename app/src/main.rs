@@ -6,6 +6,7 @@ mod can;
 mod cord;
 mod input;
 mod people;
+mod screen;
 mod sheet;
 mod shelf;
 mod talk;
