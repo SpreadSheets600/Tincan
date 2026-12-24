@@ -8,7 +8,6 @@ use gpui::{prelude::*, *};
 use tincan_core::{Command, Mood, Place, Reach, is_username};
 
 const WIDE: Pixels = px(272.);
-const GAP: Pixels = px(10.);
 const FIGURE: f32 = 36.;
 const ROOM_WITH_SCREENS: Pixels = px(1500.);
 pub const MOODS: [(Mood, &str, &str, &str); 3] = [
@@ -71,7 +70,7 @@ impl Root {
         let width = if shown.is_some() { 1. } else { 0. };
         let opening = SpringAnimation::new(gentle()).to(width);
         let side = div().flex().flex_none().justify_end().h_full().overflow_hidden().children(shown);
-        Some(side.with_spring("side", opening, |el, open: f32| el.w(WIDE * open.max(0.))))
+        Some(side.with_spring("side", opening, |el, open: f32| el.w(GAP + (WIDE - GAP) * open.max(0.))))
     }
 
     fn list_pane(&self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -141,10 +140,10 @@ impl Root {
             .relative()
             .w(WIDE - GAP * 2.)
             .mx(GAP)
-            .mt(if has_titlebar(window) { px(2.) } else { GAP + self.above(window) })
+            .mt(above_pane(self.above(window), window))
             .mb(GAP + edges(window).bottom)
             .p(px(10.))
-            .rounded(px(16.))
+            .rounded(PANE)
             .bg(night.ink.opacity(0.12))
             .text_color(night.ink)
             .child(seam(12., night.ink.opacity(0.35)))

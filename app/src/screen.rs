@@ -7,7 +7,6 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 use tincan_core::{EndpointId, Place, View};
 
 const SIDE: Pixels = px(372.);
-const GAP: Pixels = px(12.);
 const RIM: Pixels = px(8.);
 
 #[derive(Default)]
@@ -101,26 +100,26 @@ impl Root {
         let stage = pressable(div().id("stage"), "Fill the screen", cx)
             .relative()
             .flex_none()
-            .rounded(px(16.))
+            .rounded(PANE)
             .border_color(edge)
             .bg(colors.stage)
             .child(self.pictures(RIM))
             .on_click(cx.listener(|root, _, window, cx| root.fill(true, window, cx)));
         let talk = talk
             .flex_none()
-            .rounded(px(16.))
+            .rounded(PANE)
             .border_2()
             .border_color(edge)
             .bg(colors.stage.opacity(if colors.dark { 0.35 } else { 0.06 }));
         let edges = edges(window);
-        let whole = whole.gap(GAP).px(GAP).pb(GAP + edges.bottom);
+        let whole = whole.gap(GAP).px(GAP);
         if compact(window) {
             let area = window.viewport_size();
             let most = (area.height - edges.top - edges.bottom) * 0.45;
             let stage = stage.w_full().h(self.screens.height(area.width - GAP * 2., most));
-            return whole.flex_col().child(stage).child(talk.flex_1().min_h_0().w_full());
+            return whole.flex_col().pb(GAP + edges.bottom).child(stage).child(talk.flex_1().min_h_0().w_full());
         }
-        whole.child(stage.flex_1().min_w_0()).child(talk.w(SIDE))
+        whole.pb(GAP).child(stage.flex_1().min_w_0()).child(talk.w(SIDE))
     }
 
     pub fn filled(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
