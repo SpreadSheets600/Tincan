@@ -346,7 +346,7 @@ mod tests {
         fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"{\"Letter\":").unwrap();
 
         let mut talks = Talks::read(home.path()).unwrap();
-        assert_eq!(talks.waiting(key.public()), [waits.clone()]);
+        assert_eq!(talks.waiting(key.public()), vec![waits.clone()]);
         talks.keep(friend, keep(waits, true)).unwrap();
         let (since, marks) = talks.have(7, 0);
         assert_eq!((since, marks.len()), (0, 3));

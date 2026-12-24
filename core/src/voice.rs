@@ -12,7 +12,7 @@ use sonora::{
     config::{AdaptiveDigital, EchoCanceller, GainController2, MaxProcessingRate, NoiseSuppression, Pipeline},
 };
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, VecDeque, hash_map::Entry},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
@@ -132,8 +132,8 @@ impl Mixer {
         let mut heard = self.0.lock().unwrap();
         heard.voices.retain(|(id, _), _| people.contains(id));
         for who in people.iter().flat_map(|id| [(*id, Kind::Voice), (*id, Kind::Film)]) {
-            if !heard.voices.contains_key(&who) {
-                heard.voices.insert(who, Voice::new()?);
+            if let Entry::Vacant(voice) = heard.voices.entry(who) {
+                voice.insert(Voice::new()?);
             }
         }
         Ok(())

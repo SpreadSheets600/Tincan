@@ -6,7 +6,10 @@ use crate::{
     wire::{self, LONGEST_TEXT, Message, Room},
 };
 use iroh::EndpointId;
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashSet, hash_map::Entry},
+    sync::Arc,
+};
 
 impl Hub {
     pub(super) fn tell_past(&self) {
@@ -231,8 +234,8 @@ impl Hub {
         if !yes {
             self.due.remove(&(group, key.id));
             self.show_bundle(group, key.id, Flow::Declined);
-        } else if !self.due.contains_key(&(group, key.id)) {
-            self.due.insert((group, key.id), HashSet::new());
+        } else if let Entry::Vacant(due) = self.due.entry((group, key.id)) {
+            due.insert(HashSet::new());
             self.fetch(group, key.id);
         }
     }
