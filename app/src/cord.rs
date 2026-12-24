@@ -58,7 +58,7 @@ impl Strand {
         for (n, mode) in self.modes.iter_mut().enumerate() {
             let pitch = 9. * (n + 1) as f32;
             if self.hum > 0.01 {
-                mode.velocity += (now * (17. + 7. * n as f32)).sin() * self.hum * 2600. * passed / (n + 1) as f32;
+                mode.velocity += (now * (17. + 7. * n as f32)).sin() * self.hum * 5200. * passed / (n + 1) as f32;
             }
             let spring = SpringConfig::new(pitch * pitch, 2.6 + n as f32 * 1.4, 1.);
             *mode = spring.step(*mode, 0., passed);
