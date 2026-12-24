@@ -249,6 +249,7 @@ impl Root {
         let content = match entry {
             Entry::Note(text) => {
                 return div()
+                    .w_full()
                     .py(px(12.))
                     .flex()
                     .justify_center()
