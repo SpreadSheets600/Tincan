@@ -247,7 +247,7 @@ impl Root {
                 }
             }
             Event::Levels(levels) => {
-                if let Some(cords) = &self.cords {
+                if let Some(cords) = self.cords.as_ref().filter(|_| !self.in_game()) {
                     cords.update(cx, |cords, cx| cords.hum(levels, cx));
                 }
                 let mine = levels.iter().find(|(id, _)| Some(*id) == self.me);
@@ -434,6 +434,16 @@ impl Root {
     #[cfg(not(windows))]
     fn chatting(&self) -> Option<Place> {
         None
+    }
+
+    #[cfg(windows)]
+    fn in_game(&self) -> bool {
+        self.pc.game.is_some()
+    }
+
+    #[cfg(not(windows))]
+    fn in_game(&self) -> bool {
+        false
     }
 
     pub fn send(&mut self, place: Place, paths: Vec<PathBuf>, cx: &mut Context<Self>) {

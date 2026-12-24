@@ -96,7 +96,7 @@ pub struct Pc {
     letting_go: Task<()>,
     ears: u32,
     listening: Option<Shortcut>,
-    game: Option<HWND>,
+    pub game: Option<HWND>,
     small: Option<Float<Small>>,
     over: Option<Float<Over>>,
     staying: Task<()>,
