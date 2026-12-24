@@ -7,8 +7,8 @@ use gpui::{prelude::*, *};
 use tincan_core::{Command, EndpointId, Place};
 
 const TALL: f32 = 128.;
-const ROOM: f32 = 148.;
 const GAP: f32 = 12.;
+const LABEL: f32 = 54.;
 
 struct Thrown;
 
@@ -82,11 +82,11 @@ impl Root {
     }
 
     fn shelf(&self, name: &'static str, faces: Vec<Face>, window: &Window, cx: &mut Context<Self>) -> Div {
-        let cans: Vec<_> = faces.into_iter().map(|face| self.on_shelf(face, cx)).collect();
+        let cans: Vec<_> = faces.into_iter().map(|face| self.on_shelf(face, window, cx)).collect();
         board(name, cans, window, cx)
     }
 
-    fn on_shelf(&self, face: Face, cx: &mut Context<Self>) -> AnyElement {
+    fn on_shelf(&self, face: Face, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = palette(cx);
         let id = face.id;
         let lifted = self.hovered == Some(id);
@@ -100,7 +100,7 @@ impl Root {
                 |el, lift: f32| el.relative().top(px(-lift)),
             );
         let name: SharedString = face.name.clone().into();
-        spot(ElementId::Name(format!("can-{id}").into()), name.clone(), figure, face.status(), status, cx)
+        spot(ElementId::Name(format!("can-{id}").into()), name.clone(), figure, face.status(), status, each(window), cx)
             .on_hover(cx.listener(move |root, over: &bool, _, cx| {
                 root.hovered = over.then_some(id);
                 cx.notify();
@@ -140,6 +140,7 @@ impl Root {
                     figure,
                     status,
                     color,
+                    each(window),
                     cx,
                 )
                 .on_click(cx.listener(move |root, _, window, cx| root.go(Some(place), window, cx)))
@@ -198,12 +199,17 @@ impl Root {
     }
 }
 
+fn each(window: &Window) -> f32 {
+    if compact(window) { 128. } else { 148. }
+}
+
 fn spot(
     id: ElementId,
     name: SharedString,
     figure: impl IntoElement,
     status: impl Into<SharedString>,
     color: Hsla,
+    room: f32,
     cx: &App,
 ) -> Stateful<Div> {
     let status = status.into();
@@ -212,11 +218,10 @@ fn spot(
         .flex()
         .flex_col()
         .items_center()
-        .w(px(ROOM))
-        .child(div().h(px(TALL)).flex().items_end().child(figure))
+        .w(px(room))
         .child(
             div()
-                .mt(px(26.))
+                .h(px(LABEL))
                 .w_full()
                 .flex()
                 .flex_col()
@@ -224,23 +229,24 @@ fn spot(
                 .child(title(name, 17.).max_w_full().truncate())
                 .child(div().text_size(px(13.)).line_height(px(18.)).text_color(color).child(status)),
         )
+        .child(div().h(px(TALL)).flex().items_end().child(figure))
 }
 
 fn board(name: &'static str, cans: Vec<AnyElement>, window: &Window, cx: &App) -> Div {
     let colors = palette(cx);
     let room = f32::from(window.viewport_size().width - RAIL) - if compact(window) { 40. } else { 88. };
-    let abreast = ((room + GAP) / (ROOM + GAP)).floor().max(1.) as usize;
+    let abreast = ((room + GAP) / (each(window) + GAP)).floor().max(1.) as usize;
     let plank = || {
         div()
             .absolute()
             .left(px(-14.))
             .right(px(-14.))
-            .top(px(TALL))
+            .top(px(LABEL + TALL))
             .h(px(14.))
             .rounded(px(4.))
-            .bg(colors.sunk)
+            .bg(if colors.dark { colors.paper } else { colors.sunk })
             .border_t_2()
-            .border_color(colors.paper.opacity(if colors.dark { 0.5 } else { 0.9 }))
+            .border_color(colors.paper.opacity(0.9))
             .shadow_md()
     };
     let mut rows: Vec<Vec<AnyElement>> = Vec::new();
@@ -253,5 +259,5 @@ fn board(name: &'static str, cans: Vec<AnyElement>, window: &Window, cx: &App) -
     let rows = rows
         .into_iter()
         .map(|row| div().relative().child(plank()).child(div().relative().flex().gap(px(GAP)).children(row)));
-    div().flex().flex_col().gap(px(20.)).child(title(name, 20.)).children(rows)
+    div().flex().flex_col().gap(px(24.)).child(title(name, 20.)).children(rows)
 }

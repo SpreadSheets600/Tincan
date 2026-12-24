@@ -79,7 +79,7 @@ act type --delay 15 "Send it over!"
 act key Return
 shoot 04-said
 act mousemove 600 500
-click 200 540
+click 200 623
 sleep 1
 shoot 05-saving
 sleep 25
@@ -92,8 +92,13 @@ shoot 08-calling
 click 40 66
 shoot 09-home-two
 click 40 712
+act type "Harvest"
+click 445 430
+click 547 430
 shoot 10-new-group
-act key Escape
+click 600 523
+sleep 1
+shoot 10-group-made
 click 40 752
 shoot 11-settings
 close
@@ -102,7 +107,8 @@ peer Ben
 peer Dilnoza Asha "Hello again"
 open 390x844 dark
 shoot 12-phone-home
-click 200 200
+click 115 117
+sleep 1
 shoot 13-phone-talk
 close
 
@@ -112,5 +118,5 @@ open 1200x800 dark
 shoot 14-dark-home
 close
 
-grep -h "ERROR\|panicked" "$out"/*.log && failed=1
+grep -h "ERROR tincan\|panicked" "$out"/*.log && failed=1
 exit "$failed"

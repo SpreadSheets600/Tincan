@@ -88,6 +88,7 @@ impl Face {
 
 #[derive(Default)]
 pub struct People {
+    pub me: Option<EndpointId>,
     pub saved: Saved,
     pub link: Option<Link>,
     pub nearby: Vec<Nearby>,
@@ -106,7 +107,9 @@ impl People {
         let near = self.nearby.iter().find(|person| person.id == id);
         let known = self.saved.known().find(|person| person.id() == id);
         let met = self.met.get(&id);
-        let names = [met.map(|(name, _)| name), known.map(|person| &person.name), near.map(|person| &person.name)];
+        let mine = (self.me == Some(id)).then_some(&self.saved.name);
+        let names =
+            [mine, met.map(|(name, _)| name), known.map(|person| &person.name), near.map(|person| &person.name)];
         Face {
             id,
             name: names.into_iter().flatten().find(|name| !name.is_empty()).cloned().unwrap_or("Someone".into()),
@@ -174,6 +177,10 @@ impl People {
 
     pub fn hear(&mut self, event: &Event, looking_at: Option<Place>) {
         match event {
+            Event::Ready(me, _) if self.me.is_none() => {
+                self.me = Some(*me);
+                self.hear(event, looking_at);
+            }
             Event::Ready(_, saved) | Event::Saved(saved) => {
                 self.wants.retain(|id| saved.friend(*id).is_none());
                 self.saved = saved.clone();
