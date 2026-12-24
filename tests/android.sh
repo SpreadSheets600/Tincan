@@ -65,7 +65,10 @@ link=$(grep "^link " "$out/peer.log" | tail -1 | cut -d' ' -f2)
 press "Username or link"
 shoot 02-keyboard
 grep -oE '(text|content-desc)="[^"]+"' "$out/view.xml"
-adb shell input text "$link"
+fold -w 8 <<<"$link" | while read -r part; do
+    adb shell input text "$part" </dev/null
+    sleep 1
+done
 sleep 2
 adb shell uiautomator dump /sdcard/view.xml >/dev/null 2>&1
 echo "Typed $link"
