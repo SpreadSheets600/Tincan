@@ -254,7 +254,7 @@ fn fit(mut pixels: Vec<u8>, width: usize, height: usize) -> Result<(Vec<u8>, (us
             let mut sum = [0_u32; 4];
             for row in y * step..(y + 1) * step {
                 let from = (row * width + x * step) * 4;
-                for pixel in pixels[from..from + step * 4].chunks_exact(4) {
+                for pixel in pixels[from..from + step * 4].as_chunks::<4>().0 {
                     sum.iter_mut().zip(pixel).for_each(|(sum, part)| *sum += u32::from(*part));
                 }
             }
@@ -286,7 +286,7 @@ fn decode(decoder: &mut Decoder, frame: &[u8]) -> Result<Option<Picture>> {
     let (width, height) = decoded.dimensions();
     let mut bgra = vec![0; width * height * 4];
     decoded.write_rgba8(&mut bgra);
-    bgra.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2));
+    bgra.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
     Ok(Some(Picture { width: width as u32, height: height as u32, bgra }))
 }
 
