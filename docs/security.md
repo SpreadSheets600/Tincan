@@ -23,7 +23,7 @@ never written down. Its logs are switched off.
 Friends, members of your groups and your own devices see that you are online. Nobody else does: Tincan does not answer
 them. Being online connects nobody. A connection begins when one of two friends presses **Connect**, calls or sends
 files, and ends when either presses **Disconnect**. In between, two Tincans that know each other connect for a moment by
-themselves only to hand over a message that waited, or to catch up a group.
+themselves only to hand over a message that waited, to catch up a group, or to tell a friend your status.
 
 ## What is kept
 
