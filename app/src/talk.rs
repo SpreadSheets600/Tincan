@@ -215,7 +215,7 @@ impl Root {
         let ringing = self.people.calls.get(&place).is_none_or(Vec::is_empty);
         let status = match (place, faces) {
             _ if self.people.typing(place).is_some() => self.people.typing(place).unwrap_or_default(),
-            _ if self.people.on_call == Some(place) && ringing => "Calling".to_owned(),
+            (Place::Peer(_), _) if self.people.on_call == Some(place) && ringing => "Calling".to_owned(),
             (Place::Peer(_), [face]) => match face.handle() {
                 Some(handle) if !narrow => format!("{}, {handle}", face.status()),
                 _ => face.status().to_owned(),
@@ -246,13 +246,13 @@ impl Root {
         let here = faces.iter().any(Face::is_here);
         let mut acts = Vec::new();
         if self.people.on_call != Some(place) {
-            let label = match (here, self.people.calls.contains_key(&place)) {
-                (false, _) => "Nobody is there to call",
-                (true, true) => "Join the call",
-                (true, false) => "Call",
+            let (name, label) = match place {
+                Place::Group(_) => ("headphones", "Join the voice room"),
+                Place::Peer(_) if here => ("phone", "Call"),
+                Place::Peer(_) => ("phone", "Nobody is there to call"),
             };
-            let call = icon_button("call", "phone", label, cx)
-                .when(!here, |el| el.opacity(0.35))
+            let call = icon_button("call", name, label, cx)
+                .when(name == "phone" && !here, |el| el.opacity(0.35))
                 .on_click(cx.listener(move |root, _, window, cx| root.call(place, window, cx)));
             acts.push(call.into_any_element());
         }
@@ -297,12 +297,13 @@ impl Root {
     }
 
     fn call_strip(&self, place: Place, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
-        if self.people.on_call != Some(place) {
+        let joined = self.people.on_call == Some(place);
+        if !joined && (matches!(place, Place::Peer(_)) || self.people.in_room(place) == 0) {
             return None;
         }
         let colors = palette(cx);
         let there = self.people.calls.get(&place).into_iter().flatten().copied();
-        let people = self.me.into_iter().chain(there).map(|id| {
+        let people = self.me.filter(|_| joined).into_iter().chain(there).map(|id| {
             let muted = if self.me == Some(id) { self.muted } else { self.people.muted.contains(&id) };
             let speaking = self.people.speaking.contains(&id) && !muted;
             let name = if self.me == Some(id) { "You".into() } else { self.people.face(id).name };
@@ -331,6 +332,7 @@ impl Root {
         let lasted = self
             .people
             .answered
+            .filter(|_| joined)
             .map(|since| div().flex_none().font_weight(FontWeight::SEMIBOLD).child(clock::lasted(since.elapsed())));
         let speakers = div()
             .id("speakers")
@@ -342,7 +344,13 @@ impl Root {
             .overflow_x_scroll()
             .children(people);
         let strip = felt(16., cx).flex_none().mx(px(12.)).my(px(10.)).p(px(9.)).flex().gap(px(10.)).items_center();
-        let controls = self.call_controls(place, cx);
+        let controls = match joined {
+            true => self.call_controls(place, cx),
+            false => div().flex().flex_none().child(
+                button("join", "Join", Tone::Thread, cx)
+                    .on_click(cx.listener(move |root, _, window, cx| root.call(place, window, cx))),
+            ),
+        };
         Some(match compact(window) {
             true => strip
                 .flex_col()

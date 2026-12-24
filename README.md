@@ -27,12 +27,17 @@ Talk with one person or a group, and show a window or the whole screen. **Sharp*
 gives films and games 60 pictures a second. On Windows, the sound of what you share comes along. Everybody has a volume of
 their own, noise stays out of your voice, and you can hear yourself before you call.
 
+A group has a **voice room**: walk in when you like, leave when you like. Nobody's device rings, and the group sees who is
+in it.
+
 ## Nobody misses anything
 
+- **Friends and groups stay beside the chat**, with whoever wrote last on top. `Ctrl+K` finds anyone.
+- **Say how you are:** online, away, or busy, so that nothing pops up. Give a friend a nickname only you see.
 - **Online is not connected.** You see who is there. The thread between you appears when you press **Connect**, and is
   cut when you press **Disconnect**.
 - **Reply, react, change or delete** a message, also in groups. Pictures are shown in the chat.
-- **Messages stay** on your device. One for a friend who is away waits there, and goes out when you are both online.
+- **Messages stay** on your device. One for a friend who is offline waits there, and goes out when you are both online.
 - **Groups catch up.** Whoever was away gets the messages and files from anyone who was there, signed by who wrote them.
 - **All your devices** share one username, and find each other.
 

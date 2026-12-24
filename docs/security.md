@@ -6,7 +6,7 @@ What Tincan protects, how, and where it stops. Last reviewed on 24 December 2026
 
 | Who | Sees | Never sees |
 | --- | --- | --- |
-| The person you are connected to | Your name, your IP addresses, what you send them | Anything you send to someone else |
+| The person you are connected to | Your name, your IP addresses, what you send them, and your status if you are friends | Anything you send to someone else |
 | The username server (`server/`, on Cloudflare) | Your username, name, line and photo, the public keys of your devices, when you are online, your IP address, and whose devices look for whom | Your password, files, messages, calls, screens |
 | The relays run by n0 | The IP addresses and keys of two devices that look for each other | Anything readable: a connection through a relay is encrypted before it gets there, and Tincan sends nothing of yours until a direct path is found |
 | Someone on the same Wi-Fi | Your name, key and local address, unless **Hide on this network** is on | Anything readable |
