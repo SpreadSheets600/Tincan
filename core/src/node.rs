@@ -23,6 +23,7 @@ use std::{
 };
 use tokio::{sync::mpsc, task::JoinSet, time::timeout};
 
+const PHONE: bool = cfg!(target_os = "android");
 const PATIENCE: Duration = Duration::from_secs(20);
 const PUNCH: Duration = Duration::from_secs(15);
 const SILENCE: Duration = Duration::from_secs(15);
@@ -35,6 +36,8 @@ pub struct Opened {
     pub name: String,
     pub addr: EndpointAddr,
     pub mine: bool,
+    pub quiet: bool,
+    pub phone: bool,
 }
 
 pub type Welcome = Arc<Mutex<HashSet<EndpointId>>>;
@@ -160,7 +163,7 @@ async fn listen(endpoint: Endpoint, name: String, welcome: Welcome, heard: mpsc:
             incoming.refuse();
             continue;
         }
-        let hello = Message::Hello { name: name.clone(), addr: endpoint.addr() };
+        let hello = Message::Hello { name: name.clone(), addr: endpoint.addr(), quiet: false, phone: PHONE };
         let heard = heard.clone();
         answering.spawn(async move {
             match timeout(PATIENCE, answer(incoming, hello)).await {
@@ -176,29 +179,31 @@ async fn answer(incoming: Incoming, hello: Message) -> Result<Opened> {
     let conn = incoming.await?;
     direct(&conn).await?;
     let (mut send, mut recv) = conn.accept_bi().await?;
-    let (name, addr) = greeting(&conn, &mut recv).await?;
+    let (name, addr, quiet, phone) = greeting(&conn, &mut recv).await?;
     wire::write(&mut send, &hello).await?;
-    Ok(Opened { conn, send, recv, name, addr, mine: false })
+    Ok(Opened { conn, send, recv, name, addr, mine: false, quiet, phone })
 }
 
-pub async fn call(endpoint: Endpoint, mut addr: EndpointAddr, name: String) -> Result<Opened> {
+pub async fn call(endpoint: Endpoint, mut addr: EndpointAddr, name: String, quiet: bool) -> Result<Opened> {
     let relays = RelayMode::Default.relay_map();
     addr.addrs.retain(|addr| !matches!(addr, TransportAddr::Relay(url) if !relays.contains(url)));
     let calling = async {
         let conn = endpoint.connect(addr, ALPN).await?;
         direct(&conn).await?;
         let (mut send, mut recv) = conn.open_bi().await?;
-        wire::write(&mut send, &Message::Hello { name, addr: endpoint.addr() }).await?;
-        let (name, addr) = greeting(&conn, &mut recv).await?;
-        Ok(Opened { conn, send, recv, name, addr, mine: true })
+        wire::write(&mut send, &Message::Hello { name, addr: endpoint.addr(), quiet, phone: PHONE }).await?;
+        let (name, addr, _, phone) = greeting(&conn, &mut recv).await?;
+        Ok(Opened { conn, send, recv, name, addr, mine: true, quiet, phone })
     };
     timeout(PATIENCE, calling).await.map_err(|_| anyhow!("There was no answer."))?
 }
 
-async fn greeting(conn: &Connection, recv: &mut RecvStream) -> Result<(String, EndpointAddr)> {
-    let Message::Hello { name, addr } = wire::read(recv).await? else { bail!("The other side did not say hello.") };
+async fn greeting(conn: &Connection, recv: &mut RecvStream) -> Result<(String, EndpointAddr, bool, bool)> {
+    let Message::Hello { name, addr, quiet, phone } = wire::read(recv).await? else {
+        bail!("The other side did not say hello.")
+    };
     ensure!(addr.id == conn.remote_id(), "The other side is not who it says it is.");
-    Ok((wire::tidy(&name), addr))
+    Ok((wire::tidy(&name), addr, quiet, phone))
 }
 
 async fn direct(conn: &Connection) -> Result<()> {
