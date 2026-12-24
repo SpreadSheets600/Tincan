@@ -462,6 +462,8 @@ impl Root {
                     .py(px(10.))
                     .rounded(px(14.))
                     .bg(ground)
+                    .border_1()
+                    .border_color(ink.opacity(0.18))
                     .text_color(ink)
                     .cursor_pointer()
                     .child(text.clone())
