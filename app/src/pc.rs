@@ -74,7 +74,7 @@ pub struct Pc {
     pub picking: Option<Does>,
     letting_go: Task<()>,
     minding: Option<Task<()>>,
-    small: Option<WindowHandle<Small>>,
+    small: Option<Task<Result<WindowHandle<Small>>>>,
     is_ringing: bool,
     _tray: Option<TrayIcon>,
 }
@@ -129,9 +129,9 @@ fn tray(news: UnboundedSender<News>) -> Result<TrayIcon> {
         &MenuItem::with_id("quit", "Quit", true, None),
     ])?;
     let chosen = news.clone();
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         chosen.unbounded_send(if event.id == "quit" { News::Quit } else { News::Open }).ok();
-    }));
+    })));
     TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
         if let TrayIconEvent::Click { button: Button::Left, button_state: MouseButtonState::Up, .. } = event {
             news.unbounded_send(News::Open).ok();
@@ -353,19 +353,25 @@ impl Root {
 
     fn mind_the_game(&mut self, cx: &mut Context<Self>) {
         let place = self.people.on_call.filter(|_| !self.people.saved.play.bare && is_covered_by_a_game());
-        match (place, self.pc.small) {
-            (Some(place), None) => {
+        match (place, self.pc.small.is_some()) {
+            (Some(place), false) => {
                 let (root, voices) = (cx.entity(), self.voices(place));
                 let options = Small::options();
-                let small = cx.open_window(options, |window, cx| {
+                self.pc.small = Some(cx.open_window(options, |window, cx| {
                     let_clicks_through(window);
                     cx.new(|cx| Small::new(root, voices, cx))
-                });
-                self.pc.small = small.inspect_err(|error| log::error!("no small window: {error:#}")).ok();
+                }));
             }
-            (None, Some(small)) => {
-                self.pc.small = None;
-                small.update(cx, |_, window, _| window.remove_window()).ok();
+            (None, true) => {
+                let small = self.pc.small.take();
+                cx.spawn(async move |_, cx| match small?.await {
+                    Ok(small) => small.update(cx, |_, window, _| window.remove_window()).ok(),
+                    Err(error) => {
+                        log::error!("no small window: {error:#}");
+                        None
+                    }
+                })
+                .detach();
             }
             _ => {}
         }
