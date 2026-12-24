@@ -153,8 +153,8 @@ impl Root {
                     cx,
                 );
             }
-            Event::Call { place, people, mine } => {
-                self.muted &= *mine;
+            Event::Call { place, people, .. } => {
+                self.muted &= self.people.on_call.is_some();
                 if let Some(first) =
                     people.first().filter(|_| self.people.ringing().is_some_and(|(at, _)| at == *place))
                 {
