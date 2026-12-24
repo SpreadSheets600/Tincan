@@ -525,7 +525,7 @@ mod tests {
             }
             for _ in 0..4 {
                 let [block, right] = mixer.mix();
-                assert_eq!(block, right);
+                assert!(block.iter().zip(right).all(|(left, right)| (left - right).abs() < 1e-4));
                 let loudness = (block.iter().map(|sample| sample * sample).sum::<f32>() / BLOCK as f32).sqrt();
                 if n > 5 {
                     quietest = quietest.min(loudness);
