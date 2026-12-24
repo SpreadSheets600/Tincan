@@ -145,7 +145,7 @@ impl Root {
             .mb(GAP + edges(window).bottom)
             .p(px(10.))
             .rounded(px(16.))
-            .bg(night.ink.opacity(0.08))
+            .bg(night.ink.opacity(0.12))
             .text_color(night.ink)
             .child(seam(12., night.ink.opacity(0.35)))
             .child(field)
