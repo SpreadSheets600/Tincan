@@ -1,6 +1,6 @@
 use crate::app::Root;
 use crate::clock;
-use crate::linen::{cloth, patch, placed, seam, sewing};
+use crate::linen::{cloth, patch, placed, sewing};
 use crate::people::{Entry, Face, Moving, What};
 use crate::theme::{paint, palette};
 use crate::ui::*;
@@ -10,6 +10,7 @@ use tincan_core::{Command, EndpointId, Flow, Place, Standing, TransferKey};
 
 const BAR: f32 = 64.;
 const WIDEST: Pixels = px(560.);
+const COLUMN: Pixels = px(880.);
 const A_WHILE: u64 = 5 * 60 * 1000;
 
 impl Root {
@@ -25,10 +26,11 @@ impl Root {
         self.composer.update(cx, |field, cx| field.hint(self.people.hint(place, can_write), cx));
         let talk = self.people.talk(place);
         let (state, quiet) = (talk.list.clone(), talk.entries.is_empty());
+        let panels = self.has_panels(place, window);
         let root = cx.entity();
         let entries = list(state, move |ix, window, cx| root.update(cx, |root, cx| root.entry(place, ix, window, cx)))
             .size_full()
-            .px(px(if compact(window) { 16. } else { 28. }))
+            .px(px(if compact(window) || panels { 14. } else { 28. }))
             .pb(px(8.));
         let hint = quiet.then(|| {
             let hint = match (can_write, cfg!(target_os = "android")) {
@@ -55,7 +57,6 @@ impl Root {
             .active(|s| s.opacity(0.7))
             .child(icon("arrow-up", 20., colors.on_thread))
             .on_click(cx.listener(|root, _, window, cx| root.say_it(window, cx)));
-        let panels = self.has_panels(place, window);
         let composer = felt(if panels { 12. } else { 18. }, cx)
             .flex()
             .flex_none()
@@ -69,7 +70,8 @@ impl Root {
             .child(pick("files", "paperclip", "Send files", false))
             .when(!cfg!(target_os = "android"), |el| el.child(pick("folders", "folder", "Send a folder", true)))
             .child(div().flex_1().min_w_0().px(px(8.)).child(self.composer.clone()))
-            .child(send);
+            .child(send)
+            .when(!panels, |el| el.flex_1().max_w(COLUMN));
         let (inside, below) = if panels { (Some(composer), None) } else { (None, Some(composer)) };
         let entries = div().relative().flex_1().min_h_0().child(entries).children(hint);
         let talk = div().flex().flex_col().child(entries).children(inside);
@@ -95,7 +97,7 @@ impl Root {
                     .children(self.call_strip(place, window, cx))
                     .child(self.beside_screens(place, talk, window, cx)),
             )
-            .children(below)
+            .children(below.map(|composer| div().flex().flex_none().justify_center().child(composer)))
     }
 
     fn head(
@@ -246,7 +248,7 @@ impl Root {
             let befriend = icon_button("befriend", "heart-handshake", "Become friends", cx).on_click(cx.listener(
                 move |root, _, _, cx| {
                     if !root.people.wants.contains(&id) {
-                        root.say(format!("{name} is asked to be friends"), cx);
+                        root.say(format!("{name} is asked. Friends save each other's files by themselves."), cx);
                     }
                     root.handle.tell(Command::Befriend(id));
                 },
@@ -423,7 +425,7 @@ impl Root {
                     .text_color(colors.soft)
                     .text_size(px(13.))
                     .child(note);
-                return div().w_full().children(day).child(note).into_any_element();
+                return column(div().children(day).child(note)).into_any_element();
             }
             What::Text { mark, from, text, arrived } => {
                 let look = paint(*from);
@@ -458,12 +460,10 @@ impl Root {
                     .max_w(WIDEST)
                     .px(px(16.))
                     .py(px(10.))
-                    .rounded(px(12.))
+                    .rounded(px(14.))
                     .bg(ground)
                     .text_color(ink)
-                    .shadow_sm()
                     .cursor_pointer()
-                    .child(seam(8., ink.opacity(0.32)))
                     .child(text.clone())
                     .on_click(cx.listener(move |root, _, _, cx| {
                         root.picked = (root.picked != Some(mark)).then_some(mark);
@@ -484,9 +484,8 @@ impl Root {
         };
         let small = |id: EndpointId| patch(id, 36.);
         let beside = |id: Option<EndpointId>| div().flex_none().w(px(36.)).children(id.filter(|_| !goes_on).map(small));
-        let named = (matches!(place, Place::Group(_)) && !mine && !goes_on)
-            .then(|| from.map(|id| self.people.face(id).name))
-            .flatten();
+        let in_group = matches!(place, Place::Group(_));
+        let named = (in_group && !mine && !goes_on).then(|| from.map(|id| self.people.face(id).name)).flatten();
         let below = (!below.is_empty()).then(|| {
             div()
                 .flex()
@@ -505,7 +504,7 @@ impl Root {
             .gap(px(10.))
             .pt(px(if goes_on { 4. } else { 14. }))
             .when(mine, |el| el.flex_row_reverse())
-            .child(beside(from))
+            .when(in_group && !mine, |el| el.child(beside(from)))
             .child(
                 div()
                     .min_w_0()
@@ -522,7 +521,7 @@ impl Root {
             true => arriving(("arriving", ix), row).into_any_element(),
             false => row.into_any_element(),
         };
-        div().w_full().children(day).child(row).into_any_element()
+        column(div().children(day).child(row)).into_any_element()
     }
 
     fn file(&self, key: TransferKey, moving: &Moving, cx: &mut Context<Self>) -> AnyElement {
@@ -656,6 +655,10 @@ impl Root {
             .children(buttons)
             .into_any_element()
     }
+}
+
+fn column(within: Div) -> Div {
+    div().w_full().flex().justify_center().child(within.w_full().max_w(COLUMN))
 }
 
 #[cfg(not(target_os = "android"))]
