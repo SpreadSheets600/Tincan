@@ -20,7 +20,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::mpsc;
-use xcap::{Monitor, VideoRecorderOptions};
+use xcap::{FrameReceiver, Monitor, VideoRecorder};
 
 pub const SCREEN: u8 = 2;
 
@@ -186,16 +186,29 @@ impl Film {
     }
 }
 
+#[cfg(any(windows, target_os = "macos"))]
+fn recorder(monitor: &Monitor) -> Result<(VideoRecorder, FrameReceiver)> {
+    let options = xcap::VideoRecorderOptions::default().fps(RATE).channel_capacity(1);
+    Ok(monitor.video_recorder_with_options(options)?)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn recorder(monitor: &Monitor) -> Result<(VideoRecorder, FrameReceiver)> {
+    Ok(monitor.video_recorder()?)
+}
+
 fn record(viewers: &Viewers, stop: &AtomicBool) -> Result<()> {
     let monitors = Monitor::all().context("The screen cannot be seen.")?;
     let first = monitors.iter().find(|monitor| monitor.is_primary().unwrap_or(false)).or(monitors.first());
-    let options = VideoRecorderOptions::default().fps(RATE).channel_capacity(1);
-    let (recorder, frames) = first.context("There is no screen.")?.video_recorder_with_options(options)?;
+    let (recorder, frames) = recorder(first.context("There is no screen.")?)?;
     recorder.start()?;
     let mut film = Film::new(BITRATES.1 / 2)?;
     let mut fresh = true;
     let mut last: Option<YUVBuffer> = None;
+    let mut due = Instant::now();
     while !stop.load(Relaxed) {
+        std::thread::sleep(due.saturating_duration_since(Instant::now()));
+        due = Instant::now() + Duration::from_secs(1) / RATE;
         match frames.recv_timeout(QUIET) {
             Ok(frame) => {
                 let (pixels, size) = fit(frame.raw, frame.width as usize, frame.height as usize)?;
@@ -229,7 +242,7 @@ fn record(viewers: &Viewers, stop: &AtomicBool) -> Result<()> {
 fn fit(mut pixels: Vec<u8>, width: usize, height: usize) -> Result<(Vec<u8>, (usize, usize))> {
     ensure!(width >= 16 && height >= 16 && pixels.len() == width * height * 4, "The screen sent a broken picture.");
     let step = width.max(height).div_ceil(WIDEST);
-    let (across, down) = (width / step & !1, height / step & !1);
+    let (across, down) = ((width / step) & !1, (height / step) & !1);
     if step == 1 && across == width {
         pixels.truncate(across * down * 4);
         return Ok((pixels, (across, down)));
