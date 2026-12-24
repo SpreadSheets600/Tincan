@@ -46,6 +46,7 @@ const RELAY_WITHIN: Duration = Duration::from_secs(8);
 const UNANSWERED: Duration = Duration::from_secs(30);
 const IDLE: Duration = Duration::from_secs(60);
 const BEAT: Duration = Duration::from_millis(40);
+const GOODBYE: &[u8] = b"bye";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Place {
@@ -1267,7 +1268,7 @@ impl Hub {
         let (conn, out) = (peer.conn, peer.out);
         tokio::spawn(async move {
             tokio::time::sleep(TICK).await;
-            conn.close(VarInt::from_u32(0), b"bye");
+            conn.close(VarInt::from_u32(0), GOODBYE);
             drop(out);
         });
         let keys: Vec<_> = self.jobs.keys().filter(|key| key.peer == id).copied().collect();
@@ -1893,9 +1894,9 @@ async fn read_all(conn: Connection, mut recv: RecvStream, news: mpsc::Sender<New
     };
     let on_purpose = matches!(
         conn.close_reason(),
-        Some(ConnectionError::ApplicationClosed(end)) if end.error_code == VarInt::from_u32(0)
+        Some(ConnectionError::ApplicationClosed(end)) if end.reason == GOODBYE
     );
-    conn.close(VarInt::from_u32(0), b"bye");
+    conn.close(VarInt::from_u32(0), GOODBYE);
     news.send(News::Closed { id, conn: stable, why, on_purpose }).await.ok();
 }
 
