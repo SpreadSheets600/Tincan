@@ -630,22 +630,34 @@ impl Root {
         let colors = palette(cx);
         let ink = if mine { colors.thread } else { colors.ink };
         let id = format!("{name}-{mark}-{}", count.is_some());
-        pressable(div().id(ElementId::Name(id.into())), label, cx)
+        let sticker = |side: f32| img(name).flex_none().size(px(side));
+        pressable(div().id(ElementId::Name(id.clone().into())), label, cx)
             .aria_toggled(if mine { Toggled::True } else { Toggled::False })
+            .group(id.clone())
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(5.))
-            .h(px(34.))
-            .px(px(8.))
-            .rounded(px(17.))
-            .bg(ink.opacity(if mine { 0.16 } else { 0.09 }))
-            .hover(move |s| s.bg(ink.opacity(0.24)))
+            .justify_center()
+            .hover(move |s| s.bg(ink.opacity(0.2)))
             .active(|s| s.opacity(0.6))
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(img(name).flex_none().size(px(24.)))
-            .children(count.map(|count| div().text_color(ink).child(count.to_string())))
+            .map(|el| match count {
+                Some(count) => el
+                    .gap(px(5.))
+                    .h(px(34.))
+                    .px(px(8.))
+                    .rounded(px(17.))
+                    .bg(ink.opacity(if mine { 0.16 } else { 0.09 }))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(ink)
+                    .child(sticker(24.))
+                    .child(count.to_string()),
+                None => el
+                    .size(px(42.))
+                    .rounded(px(21.))
+                    .when(mine, |el| el.bg(ink.opacity(0.16)))
+                    .child(sticker(30.).group_hover(id, |s| s.size(px(36.)))),
+            })
             .on_click(cx.listener(move |root, _, _, cx| {
                 root.handle.tell(Command::React(place, mark, with, !mine));
                 root.picked = None;
@@ -678,7 +690,7 @@ impl Root {
             },
         ));
         let acts = div().flex().child(reply).child(copy).when(mine, |el| el.child(edit).child(erase));
-        div().flex().flex_wrap().items_center().gap(px(6.)).children(reactions).child(acts)
+        div().flex().flex_wrap().items_center().gap_x(px(6.)).child(div().flex().children(reactions)).child(acts)
     }
 
     fn file(
