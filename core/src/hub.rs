@@ -1,5 +1,5 @@
 use crate::{
-    desk::{self, Ask, Note, Whom, is_username},
+    desk::{self, Ask, Note, Whom, is_password, is_username},
     files::{self, End, Intake, Item},
     link::Link,
     node::{self, Heard, Net, Opened, Welcome},
@@ -96,12 +96,19 @@ pub enum Reach {
     Online,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Account {
+    New,
+    Mine,
+}
+
 pub enum Command {
     Rename(String),
     Online(bool),
     Hide(bool),
-    Claim(String),
+    Enter { account: Account, name: String, password: String },
+    Password(String),
+    LogOut,
     Find(String),
     Downloads(PathBuf),
     Follow(Link),
@@ -134,7 +141,8 @@ pub enum Event {
     Saved(Saved),
     Link(Link),
     Reach(Reach),
-    Taken(String),
+    Refused(String),
+    Renewed,
     Sought { name: String, exists: bool },
     Known { id: EndpointId, username: String, changed: bool },
     Nearby(Vec<Nearby>),
@@ -240,6 +248,7 @@ enum News {
     Taken(TransferKey, u32, End),
     Received(TransferKey, Result<Vec<PathBuf>>),
     Answering(EndpointId, Option<RelayUrl>),
+    Proven(Result<Ask>),
     Trouble(String),
     ShareEnded(Result<()>),
 }
@@ -260,7 +269,7 @@ struct Hub {
     knocks: HashMap<EndpointId, String>,
     let_in: HashSet<EndpointId>,
     sought: HashMap<Whom, (Instant, bool)>,
-    claiming: Option<String>,
+    entering: Option<Ask>,
     usernames: HashMap<EndpointId, String>,
     refused: HashSet<EndpointId>,
     nearby: HashMap<EndpointId, (String, EndpointAddr)>,
@@ -299,7 +308,7 @@ async fn run(
         knocks: HashMap::new(),
         let_in: HashSet::new(),
         sought: HashMap::new(),
-        claiming: None,
+        entering: None,
         usernames: HashMap::new(),
         refused: HashSet::new(),
         nearby: HashMap::new(),
@@ -435,28 +444,26 @@ impl Hub {
         match note {
             Note::In { name } => {
                 self.reached(Reach::Online);
-                let claims = self.claiming.take().or_else(|| self.saved.username.clone().filter(|_| name.is_none()));
-                if name.is_some() && name != self.saved.username {
+                if name != self.saved.username {
                     self.saved.username = name;
                     self.keep_and_tell();
                 }
-                if let Some(name) = claims {
-                    self.ask(Ask::Claim { name });
+                if let Some(ask) = self.entering.take() {
+                    self.ask(ask);
                 }
                 self.knock_on_friends();
             }
-            Note::Claimed { name } => {
+            Note::Welcome { name } => {
                 self.saved.username = Some(name);
                 self.saved.greeted = true;
                 self.keep_and_tell();
             }
             Note::Taken { name } => {
-                if self.saved.username.as_ref() == Some(&name) {
-                    self.saved.username = None;
-                    self.keep_and_tell();
-                }
-                self.tell(Event::Taken(name));
+                self.refuse(format!("@{name} is taken. Try another one, or log in if it is yours."))
             }
+            Note::Wrong => self.refuse("That username and password do not go together."),
+            Note::Locked => self.refuse("That was tried too often. Wait an hour and try again."),
+            Note::Renewed => self.tell(Event::Renewed),
             Note::Knocked { to: Whom::Name(name) } => self.tell(Event::Sought { name, exists: true }),
             Note::Nobody { to } => {
                 self.sought.remove(&to);
@@ -467,9 +474,26 @@ impl Hub {
             Note::Knock { key, name } => self.knocked(key, name),
             Note::Answered { key, name, relay } => self.answered(key, name, relay),
             Note::Slower => self.problem("That was a lot at once. Wait a minute and try again."),
-            Note::Shut => self.reached(Reach::Trying),
+            Note::Shut => {
+                self.reached(Reach::Trying);
+                if self.entering.take().is_some() {
+                    self.refuse("The server cannot be reached. Check your internet and try again.");
+                }
+            }
             Note::Knocked { .. } | Note::Now { .. } => {}
         }
+    }
+
+    fn refuse(&self, why: impl Into<String>) {
+        self.tell(Event::Refused(why.into()));
+    }
+
+    fn prove(&self, name: String, password: String, ask: impl FnOnce(String, String) -> Ask + Send + 'static) {
+        let news = self.news.clone();
+        tokio::task::spawn_blocking(move || {
+            let proven = desk::proof(&name, &password).map(|proof| ask(name, proof));
+            news.blocking_send(News::Proven(proven)).ok();
+        });
     }
 
     fn knocked(&mut self, id: EndpointId, username: Option<String>) {
@@ -527,9 +551,10 @@ impl Hub {
     fn learn_username(&mut self, id: EndpointId, username: Option<String>) {
         let Some(username) = username else { return };
         self.usernames.insert(id, username.clone());
-        let before = self.saved.usernames.iter().find(|(_, name)| **name == username).map(|(id, _)| *id);
-        let changed = before.is_some_and(|before| before != id && self.saved.knows(before));
-        if !changed && self.saved.knows(id) && before != Some(id) {
+        let noted = self.saved.usernames.get(&id) == Some(&username);
+        let mut others = self.saved.usernames.iter().filter(|(other, name)| **other != id && **name == username);
+        let changed = !noted && others.any(|(other, _)| self.saved.knows(*other));
+        if !changed && !noted && self.saved.knows(id) {
             self.saved.usernames.retain(|_, name| *name != username);
             self.saved.usernames.insert(id, username.clone());
             self.keep_and_tell();
@@ -555,18 +580,28 @@ impl Hub {
                 self.saved.hidden = hidden;
                 return self.reopen().await;
             }
-            Command::Claim(name) if !is_username(&name) => self.tell(Event::Taken(name)),
-            Command::Claim(name) if self.reach == Reach::Online => self.ask(Ask::Claim { name }),
-            Command::Claim(name) => {
-                self.claiming = Some(name);
+            Command::Enter { name, .. } if !is_username(&name) => {
+                self.refuse("A username has 3 to 20 letters, digits or _, and starts with a letter.");
+            }
+            Command::Enter { password, .. } | Command::Password(password) if !is_password(&password) => {
+                self.refuse("A password has at least 10 characters.");
+            }
+            Command::Enter { account, name, password } => {
+                self.prove(name, password, move |name, proof| match account {
+                    Account::New => Ask::Join { name, proof },
+                    Account::Mine => Ask::Enter { name, proof },
+                });
                 if !self.saved.online {
                     self.saved.online = true;
                     return self.reopen().await;
                 }
             }
-            Command::Find(name) if self.saved.username.as_ref() == Some(&name) => {
-                self.problem("This is your own username.");
-            }
+            Command::Password(password) => match self.saved.username.clone().filter(|_| self.reach == Reach::Online) {
+                Some(name) => self.prove(name, password, |_, proof| Ask::Renew { proof }),
+                None => self.refuse("Get online first, then change your password."),
+            },
+            Command::LogOut if self.reach == Reach::Online => self.ask(Ask::Leave),
+            Command::LogOut => self.problem("Get online first, then log out."),
             Command::Find(name) if self.reach != Reach::Online || !is_username(&name) => {
                 self.problem(match self.reach {
                     Reach::Off => "Finding a username needs the internet. Switch it on in the settings.",
@@ -925,6 +960,9 @@ impl Hub {
             }
             News::Answering(id, Some(relay)) => self.ask(Ask::Answer { to: id, relay }),
             News::Answering(_, None) => log::warn!("no meeting point is reached"),
+            News::Proven(Ok(ask)) if self.reach == Reach::Online => self.ask(ask),
+            News::Proven(Ok(ask)) => self.entering = Some(ask),
+            News::Proven(Err(error)) => self.refuse(format!("Your password could not be used: {error:#}")),
             News::Trouble(text) => self.problem(text),
             News::ShareEnded(ended) => {
                 if let Err(error) = ended {

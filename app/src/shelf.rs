@@ -1,5 +1,5 @@
 use crate::app::{Root, cluster};
-use crate::linen::{cloth, patch, placed, sewn};
+use crate::linen::{cloth, patch, sewn};
 use crate::people::Face;
 use crate::theme::palette;
 use crate::ui::*;
@@ -8,29 +8,9 @@ use tincan_core::{Command, EndpointId, Place, Reach, Standing};
 
 const SIDE: f32 = 124.;
 
-struct Thrown;
-
-struct Nothing;
-
-impl Render for Nothing {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Empty
-    }
-}
-
 impl Root {
     pub fn shelf_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let faces = self.people.faces();
-        let lines: Vec<_> = faces.iter().filter_map(|face| self.people.line(face)).collect();
-        let dragging = cx.has_active_drag();
-        if let Some(cords) = &self.shelf_cords {
-            cords.update(cx, |cords, cx| {
-                cords.show(lines, cx);
-                if !dragging && !cords.is_pulled() {
-                    cords.loose(None, cx);
-                }
-            });
-        }
         let (here, away): (Vec<_>, Vec<_>) = faces.into_iter().partition(Face::is_here);
         let nobody = here.is_empty();
         let empty = nobody.then(|| {
@@ -62,22 +42,15 @@ impl Root {
             .children(empty)
             .when(!nobody, |el| el.child(self.shelf("Here now", here, window, cx)))
             .when(!self.people.saved.groups.is_empty(), |el| el.child(self.groups(window, cx)))
-            .when(!away.is_empty(), |el| el.child(self.shelf("Friends who are away", away, window, cx)));
+            .when(!away.is_empty(), |el| el.child(self.shelf("Away", away, window, cx)));
         div()
             .id("shelf")
             .relative()
             .size_full()
             .flex()
             .flex_col()
-            .on_drag_move::<Thrown>(cx.listener(|root, event: &DragMoveEvent<Thrown>, _, cx| {
-                if let Some(cords) = &root.shelf_cords {
-                    cords.update(cx, |cords, cx| cords.loose(Some(event.event.position), cx));
-                }
-            }))
-            .on_drop::<Thrown>(cx.listener(|_, _, _, cx| cx.notify()))
             .child(div().relative().flex_1().min_h_0().flex().flex_col().child(cloth(cx)).child(shelves))
             .child(self.dock(window, cx))
-            .children(self.shelf_cords.clone().map(|cords| div().absolute().inset_0().child(cords)))
     }
 
     fn shelf(&self, name: &'static str, faces: Vec<Face>, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -91,7 +64,7 @@ impl Root {
         let lifted = self.hovered == Some(id);
         let color = if face.is_open() { colors.good } else { colors.soft };
         let asleep = !face.is_here();
-        let figure = placed(patch(id, SIDE), id, &self.shelf_places).when(asleep, |el| el.opacity(0.45)).with_spring(
+        let figure = patch(id, SIDE).when(asleep, |el| el.opacity(0.45)).with_spring(
             "lift",
             SpringAnimation::new(lively()).to(if lifted { 10. } else { 0. }).from(-46.),
             |el, lift: f32| el.relative().top(px(-lift)),
@@ -103,21 +76,29 @@ impl Root {
             }
             _ => face.status().into(),
         };
-        spot(ElementId::Name(format!("person-{id}").into()), name.clone(), figure, status, color, each(window), cx)
-            .on_hover(cx.listener(move |root, over: &bool, _, cx| {
-                root.hovered = over.then_some(id);
-                cx.notify();
-            }))
-            .on_click(cx.listener(move |root, _, window, cx| root.meet(id, window, cx)))
-            .on_drop::<Thrown>(cx.listener(move |root, _, window, cx| root.meet(id, window, cx)))
-            .on_drop::<ExternalPaths>(cx.listener(move |root, paths: &ExternalPaths, _, cx| {
-                if root.people.is_open(id) {
-                    root.handle.tell(Command::Send(Place::Peer(id), paths.paths().to_vec()));
-                } else {
-                    root.say(format!("Connect to {name} first, then drop files on them."), cx);
-                }
-            }))
-            .into_any_element()
+        spot(
+            ElementId::Name(format!("person-{id}").into()),
+            name.clone(),
+            figure,
+            status,
+            color,
+            self.people.unread(Place::Peer(id)),
+            window,
+            cx,
+        )
+        .on_hover(cx.listener(move |root, over: &bool, _, cx| {
+            root.hovered = over.then_some(id);
+            cx.notify();
+        }))
+        .on_click(cx.listener(move |root, _, window, cx| root.meet(id, window, cx)))
+        .on_drop::<ExternalPaths>(cx.listener(move |root, paths: &ExternalPaths, _, cx| {
+            if root.people.is_open(id) {
+                root.handle.tell(Command::Send(Place::Peer(id), paths.paths().to_vec()));
+            } else {
+                root.say(format!("Connect to {name} first, then drop files on them."), cx);
+            }
+        }))
+        .into_any_element()
     }
 
     fn groups(&self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -143,7 +124,8 @@ impl Root {
                     figure,
                     status,
                     color,
-                    each(window),
+                    self.people.unread(place),
+                    window,
                     cx,
                 )
                 .on_click(cx.listener(move |root, _, window, cx| root.go(Some(place), window, cx)))
@@ -158,22 +140,39 @@ impl Root {
         let narrow = compact(window);
         let saved = &self.people.saved;
         let mine = self.me.map(|me: EndpointId| {
-            div()
-                .id("mine")
-                .cursor(CursorStyle::OpenHand)
-                .on_drag(Thrown, |_, _, _, cx| cx.new(|_| Nothing))
-                .child(placed(patch(me, if narrow { 92. } else { SIDE }), me, &self.shelf_places))
-                .with_spring("mine-in", SpringAnimation::new(gentle()).to(0.).from(150.), |el, down: f32| {
-                    el.relative().top(px(down))
-                })
+            patch(me, if narrow { 92. } else { SIDE }).with_spring(
+                "mine-in",
+                SpringAnimation::new(gentle()).to(0.).from(150.),
+                |el, down: f32| el.relative().top(px(down)),
+            )
         });
         let reach = match (self.people.online, &saved.username) {
             (Reach::Online, Some(username)) => format!("@{username}"),
             (Reach::Trying, Some(username)) => format!("@{username}, getting online"),
-            (Reach::Online, None) => "Online, without a username".into(),
+            (Reach::Online, None) => "Not logged in".into(),
             (Reach::Trying, None) => "Getting online".into(),
             (Reach::Off, _) => "Only on this network".into(),
         };
+        let act = |id: &'static str, name: &'static str, label: &'static str| {
+            pressable(div().id(id), label, cx)
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .h(px(38.))
+                .px(px(10.))
+                .rounded(RADIUS)
+                .text_size(px(14.))
+                .font_weight(FontWeight::MEDIUM)
+                .hover(move |s| s.bg(colors.on_tin.opacity(0.14)))
+                .active(|s| s.opacity(0.6))
+                .child(icon(name, 18., colors.on_tin))
+                .child(label)
+        };
+        let gather = act("gather", "users", "New group")
+            .on_click(cx.listener(|root, _, window, cx| root.open_gather(window, cx)));
+        let settings = act("settings", "settings", "Settings")
+            .on_click(cx.listener(|root, _, window, cx| root.open_settings(window, cx)));
         let about = div()
             .flex()
             .flex_col()
@@ -181,12 +180,7 @@ impl Root {
             .min_w_0()
             .child(title(saved.name.clone(), 26.).truncate())
             .child(div().truncate().font_weight(FontWeight::MEDIUM).child(reach))
-            .child(
-                div()
-                    .text_color(colors.on_tin.opacity(0.75))
-                    .text_size(px(14.))
-                    .child("Pull the needle onto someone, or press them."),
-            );
+            .child(div().flex().ml(px(-12.)).child(gather).child(settings));
         let copy = match (self.people.online, &saved.username) {
             (Reach::Off, _) | (_, None) => {
                 let copy = button("copy", "Copy my link", Tone::Thread, cx);
@@ -247,19 +241,25 @@ fn spot(
     figure: impl IntoElement,
     status: impl Into<SharedString>,
     color: Hsla,
-    room: f32,
+    unread: usize,
+    window: &Window,
     cx: &App,
 ) -> Stateful<Div> {
     let status = status.into();
-    pressable(div().id(id), format!("{name}, {status}"), cx)
+    let label = match unread {
+        0 => format!("{name}, {status}"),
+        unread => format!("{name}, {status}, {unread} new"),
+    };
+    let news = (unread > 0).then(|| badge(unread, cx).absolute().top(px(2.)).right(px(6.)));
+    pressable(div().id(id), label, cx)
         .rounded(px(14.))
         .flex()
         .flex_col()
         .items_center()
         .gap(px(8.))
         .py(px(6.))
-        .w(px(room))
-        .child(div().h(px(SIDE)).flex().items_center().child(figure))
+        .w(px(each(window)))
+        .child(div().relative().h(px(SIDE)).flex().items_center().child(figure).children(news))
         .child(
             div().w_full().flex().flex_col().items_center().child(title(name, 18.).max_w_full().truncate()).child(
                 div()

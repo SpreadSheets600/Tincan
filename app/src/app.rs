@@ -1,27 +1,23 @@
-use crate::cord::{Cords, Hang, Pulled};
+use crate::cord::Cords;
 use crate::input::{FieldEvent, TextField};
 use crate::linen::{Places, patch, seam};
-use crate::people::{Entry, People};
+use crate::people::People;
 use crate::screen::Screens;
-use crate::sheet::{Close, Sheet};
+use crate::sheet::{Close, Purpose, Sheet};
 use crate::theme::{follow_system, palette};
 use crate::ui::*;
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver};
 use gpui::{prelude::*, *};
 use std::time::Duration;
-use tincan_core::{Command, EndpointId, Event, Flow, Handle, Link, Place, Reach, Standing, What};
-
-pub const RAIL: Pixels = px(80.);
+use tincan_core::{Account, Command, EndpointId, Event, Flow, Handle, Link, Place, Reach, Standing, What};
 
 pub struct Root {
     pub handle: Handle,
     pub people: People,
     pub me: Option<EndpointId>,
     pub page: Option<Place>,
-    pub shelf_places: Places,
-    pub shelf_cords: Option<Entity<Cords>>,
-    pub talk_places: Places,
-    pub talk_cords: Option<Entity<Cords>>,
+    pub places: Places,
+    pub cords: Option<Entity<Cords>>,
     pub composer: Entity<TextField>,
     pub find_field: Entity<TextField>,
     pub sheet: Option<Sheet>,
@@ -88,10 +84,8 @@ impl Root {
             people: People::default(),
             me: None,
             page: None,
-            shelf_places: Places::default(),
-            shelf_cords: None,
-            talk_places: Places::default(),
-            talk_cords: None,
+            places: Places::default(),
+            cords: None,
             composer,
             find_field,
             sheet: None,
@@ -113,15 +107,10 @@ impl Root {
         match &event {
             Event::Ready(me, saved) => {
                 if !saved.greeted {
-                    self.open_welcome(window, cx);
+                    self.open_account(Purpose::Enter(Account::New), window, cx);
                 }
                 self.me = Some(*me);
-                let cords = cx.new(|_| Cords::new(*me, Hang::Upright, self.shelf_places.clone()));
-                self._watching.push(cx.subscribe_in(&cords, window, |root: &mut Self, _, Pulled(id), window, cx| {
-                    root.meet(*id, window, cx);
-                }));
-                self.shelf_cords = Some(cords);
-                self.talk_cords = Some(cx.new(|_| Cords::new(*me, Hang::Across, self.talk_places.clone())));
+                self.cords = Some(cx.new(|_| Cords::new(*me, self.places.clone())));
             }
             Event::Person { id, name, standing: Standing::Open } => {
                 let called = self.page.is_none() && !self.people.saved.knows(*id);
@@ -161,7 +150,7 @@ impl Root {
                 } else {
                     vec![*from]
                 };
-                for cords in [&self.shelf_cords, &self.talk_cords].into_iter().flatten() {
+                if let Some(cords) = &self.cords {
                     cords.update(cx, |cords, cx| ids.iter().for_each(|id| cords.pulse(*id, mine, cx)));
                 }
             }
@@ -187,13 +176,20 @@ impl Root {
                 }
             }
             Event::Levels(levels) => {
-                for cords in [&self.shelf_cords, &self.talk_cords].into_iter().flatten() {
+                if let Some(cords) = &self.cords {
                     cords.update(cx, |cords, cx| cords.hum(levels, cx));
                 }
                 return;
             }
-            Event::Taken(name) => self.username_refused(name, cx),
-            Event::Saved(saved) if saved.greeted => self.username_settled(cx),
+            Event::Refused(why) => self.account_refused(why.clone(), cx),
+            Event::Renewed => {
+                self.account_settled(cx);
+                self.say("Your password is changed. Your other devices are logged out.", cx);
+            }
+            Event::Saved(saved) if saved.greeted => self.logged_in(cx),
+            Event::Sought { name, exists: true } if self.people.saved.username.as_ref() == Some(name) => {
+                self.say("Your other devices are asked now.", cx);
+            }
             Event::Sought { name, exists: true } => self.say(format!("If @{name} is here, they are asked now."), cx),
             Event::Sought { name, .. } => self.say(format!("Nobody is called @{name}."), cx),
             Event::Sources(sources) => self.sources_found(sources, cx),
@@ -256,9 +252,11 @@ impl Root {
     }
 
     pub fn meet(&mut self, id: EndpointId, window: &mut Window, cx: &mut Context<Self>) {
-        if self.people.is_open(id) {
+        let open = self.people.is_open(id);
+        if open || self.people.has_talked(Place::Peer(id)) {
             self.go(Some(Place::Peer(id)), window, cx);
-        } else {
+        }
+        if !open {
             self.handle.tell(Command::Meet(id));
         }
     }
@@ -407,107 +405,6 @@ impl Root {
             cx.write_to_clipboard(ClipboardItem::new_string(link.to_string()));
             self.say("Your link is copied. Send it to someone you trust.", cx);
         }
-    }
-
-    fn rail(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let colors = palette(cx);
-        let mut places: Vec<_> =
-            self.people.faces().iter().filter(|face| face.is_open()).map(|face| Place::Peer(face.id)).collect();
-        let talked = self
-            .people
-            .talks
-            .iter()
-            .filter(|(_, talk)| talk.entries.iter().any(|entry| !matches!(entry, Entry::Note(_))));
-        let mut more: Vec<_> = talked.map(|(place, _)| *place).filter(|place| !places.contains(place)).collect();
-        more.sort_by_cached_key(|place| self.people.title(*place).to_lowercase());
-        places.extend(more.into_iter().filter(|place| matches!(place, Place::Peer(_))));
-        places.extend(self.people.saved.groups.iter().map(|group| Place::Group(group.id)));
-
-        let marker = |on: bool| {
-            let to = if on { 26. } else { 0. };
-            div().absolute().left(px(0.)).top(px(17.)).w(px(4.)).rounded_r(px(4.)).bg(colors.on_tin).with_spring(
-                "marker",
-                SpringAnimation::new(lively()).to(to),
-                |el, height: f32| el.h(px(height.max(0.))).mt(px(13. - height / 2.)),
-            )
-        };
-        let home = tinted_button("home", "house", "Everyone", colors.on_tin, cx)
-            .on_click(cx.listener(|root, _, window, cx| root.go(None, window, cx)));
-        let entries = places.into_iter().enumerate().map(|(ix, place)| {
-            let name = self.people.title(place);
-            let unread = self.people.talks.get(&place).map_or(0, |talk| talk.unread);
-            let faces = self.me.map_or(Vec::new(), |me| self.people.others(place, me));
-            let quiet = !faces.iter().any(|face| face.is_open());
-            div()
-                .id(("rail", ix))
-                .relative()
-                .flex()
-                .justify_center()
-                .items_center()
-                .w_full()
-                .h(px(60.))
-                .child(marker(self.page == Some(place)))
-                .child(
-                    pressable(div().id("open"), name.clone(), cx)
-                        .rounded(RADIUS)
-                        .p(px(4.))
-                        .hover(|s| s.bg(colors.on_tin.opacity(0.14)))
-                        .when(quiet, |el| el.opacity(0.5))
-                        .child(cluster(&faces, 46.))
-                        .on_click(cx.listener(move |root, _, window, cx| root.go(Some(place), window, cx))),
-                )
-                .when(unread > 0, |el| {
-                    el.child(
-                        div()
-                            .absolute()
-                            .top(px(4.))
-                            .right(px(12.))
-                            .min_w(px(20.))
-                            .h(px(20.))
-                            .px(px(5.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(10.))
-                            .bg(colors.thread)
-                            .text_color(colors.on_thread)
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(unread.min(99).to_string()),
-                    )
-                })
-        });
-        let entries: Vec<_> = entries.collect();
-        let edges = edges(window);
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .items_center()
-            .w(RAIL)
-            .h_full()
-            .pt(px(12.) + edges.top)
-            .pb(px(16.) + edges.bottom)
-            .child(
-                div()
-                    .relative()
-                    .w_full()
-                    .h(px(60.))
-                    .flex()
-                    .justify_center()
-                    .items_center()
-                    .child(marker(self.page.is_none()))
-                    .child(home),
-            )
-            .child(div().id("places").flex_1().w_full().min_h_0().overflow_y_scroll().children(entries))
-            .child(
-                tinted_button("gather", "users", "New group", colors.on_tin, cx)
-                    .on_click(cx.listener(|root, _, window, cx| root.open_gather(window, cx))),
-            )
-            .child(
-                tinted_button("settings", "settings", "Settings", colors.on_tin, cx)
-                    .on_click(cx.listener(|root, _, window, cx| root.open_settings(window, cx))),
-            )
     }
 
     fn asks(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -769,14 +666,7 @@ impl Render for Root {
             .text_size(px(15.))
             .line_height(px(21.))
             .when(has_titlebar(window), |el| el.child(self.titlebar(window, cx)))
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.rail(window, cx))
-                    .child(div().relative().flex_1().min_w_0().h_full().child(page)),
-            )
+            .child(div().relative().flex_1().min_h_0().w_full().when(!compact(window), |el| el.px(px(12.))).child(page))
             .children(said)
             .children(self.call_elsewhere(window, cx))
             .child(self.asks(window, cx))

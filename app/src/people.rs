@@ -141,8 +141,12 @@ impl People {
     pub fn faces(&self) -> Vec<Face> {
         let friends = self.saved.friends.iter().map(|friend| friend.id());
         let met = self.met.iter().filter(|(_, (_, standing))| !matches!(standing, Standing::Away(_)));
-        let mut ids: Vec<_> =
-            friends.chain(self.nearby.iter().map(|near| near.id)).chain(met.map(|(id, _)| *id)).collect();
+        let talked = self.talks.keys().filter(|place| self.has_talked(**place)).filter_map(|place| match place {
+            Place::Peer(id) => Some(*id),
+            Place::Group(_) => None,
+        });
+        let near = self.nearby.iter().map(|near| near.id);
+        let mut ids: Vec<_> = friends.chain(near).chain(met.map(|(id, _)| *id)).chain(talked).collect();
         ids.sort();
         ids.dedup();
         let mut faces: Vec<_> = ids.into_iter().map(|id| self.face(id)).collect();
@@ -177,6 +181,19 @@ impl People {
 
     pub fn talk(&mut self, place: Place) -> &mut Talk {
         self.talks.entry(place).or_insert_with(Talk::new)
+    }
+
+    pub fn has_talked(&self, place: Place) -> bool {
+        let said = |talk: &Talk| talk.entries.iter().any(|entry| !matches!(entry, Entry::Note(_)));
+        self.talks.get(&place).is_some_and(said)
+    }
+
+    pub fn unread(&self, place: Place) -> usize {
+        self.talks.get(&place).map_or(0, |talk| talk.unread)
+    }
+
+    pub fn unread_elsewhere(&self, place: Place) -> usize {
+        self.talks.iter().filter(|(other, _)| **other != place).map(|(_, talk)| talk.unread).sum()
     }
 
     pub fn note(&mut self, place: Place, text: impl Into<String>) {

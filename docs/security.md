@@ -7,13 +7,26 @@ What Tincan protects, how, and where it stops. Last reviewed on 24 December 2026
 | Who | Sees | Never sees |
 | --- | --- | --- |
 | The person you are connected to | Your name, your IP addresses, what you send them | Anything you send to someone else |
-| The username server (`server/`, on Cloudflare) | Your username, your public key, when you are online, your IP address, and who asks to connect to whom | Files, messages, calls, screens, your list of friends |
+| The username server (`server/`, on Cloudflare) | Your username, the public keys of your devices, when you are online, your IP address, and who asks to connect to whom | Your password, files, messages, calls, screens, your list of friends |
 | The relays run by n0 | The IP addresses and keys of two devices that look for each other | Anything readable: a connection through a relay is encrypted before it gets there, and Tincan sends nothing of yours until a direct path is found |
 | Someone on the same Wi-Fi | Your name, key and local address, unless **Hide on this network** is on | Anything readable |
 | Someone who only knows your username | That it exists | Your key, your IP address, or whether you are online, until you let them in |
 
-The server stores three things: username, public key, and the time it was made. Requests to connect are passed on in
-memory and never written down. Its logs are switched off.
+The server stores your username, a locked form of your password, the public keys of your devices, and when each was
+added. For an hour it also keeps from which addresses someone tried to log in to an account. Requests to connect are
+passed on in memory and never written down. Its logs are switched off.
+
+## Your account
+
+- Your device turns the password into a proof with Argon2id (64 MiB, 3 passes), with your username as the salt. Only the
+  proof is sent, and the server stores a salted SHA-256 of it. Someone who steals the database has to do the slow
+  part again for every guess at every account.
+- Guessing online stops after 10 tries an hour from one address, and after 100 an hour in all. Someone who uses those up
+  can keep you from logging in on a new device for an hour, but not from using the ones that are logged in.
+- Logging in adds the key of a device to your account. The key itself never leaves the device, so your password lets
+  someone answer to your username, but not read what you send or pose as a device your friends already know.
+- A device that is logged in can set a new password, which logs out all others. There is no other way back into an
+  account: the server has no email address of yours.
 
 ## Someone in the middle
 
@@ -26,7 +39,8 @@ that was broken into could lie. Two things cover that:
 
 - The shield button shows a pattern and 30 digits made from both keys. They are the same on both sides only when
   nobody is between you. Compare them once, while you see or hear each other. Tincan reminds you the first time.
-- After that the key is remembered. If a friend's username shows up with another key, Tincan says so before you answer.
+- After that the key is remembered. If a friend's username shows up with another key, like that of a new phone or of
+  someone who got their password, Tincan says so before you answer.
 
 A **link** holds the key itself, so it needs no such check when it reached you safely.
 

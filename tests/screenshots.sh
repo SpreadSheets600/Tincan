@@ -96,8 +96,24 @@ mkdir -p "$work/Harvest photos"
 for photo in 1 2 3 4 5 6; do head -c 900000 /dev/urandom >"$work/Harvest photos/$photo.jpg"; done
 truncate -s 6G "$work/Village film.mkv"
 open 1200x800 light
-shoot 00-username
+shoot 00-account
+if [ -n "${TINCAN_SERVER:-}" ]; then
+    act type --delay 15 "asha_$(date +%s)"
+    act key Return
+    act type --delay 15 "biscuits in a tin"
+    shoot 00-account-typed
+    act key Return
+    sleep 10
+    shoot 00-logged-in
+    click 205 749
+    shoot 00-settings
+    grep -q '"username": "asha_' "$work/Asha/tincan.json" || {
+        echo "::error::The account was not made"
+        failed=1
+    }
+fi
 close
+unset TINCAN_SERVER
 printf '{"name":"Asha","greeted":true,"downloads":"%s"}' "$work/Asha/downloads" >"$work/Asha/tincan.json"
 
 peer Ben
@@ -117,48 +133,48 @@ act type --delay 15 "Send it over!"
 act key Return
 shoot 04-said
 act mousemove 600 500
-click 212 610
+click 145 610
 sleep 1
 shoot 05-saving
-click 472 585
+click 402 585
 shoot 05-paused
-click 472 585
+click 402 585
 sleep 25
 shoot 06-saved
-click 1112 72
+click 1100 72
 shoot 06-check
 act key Escape
-click 1008 72
+click 996 72
 sleep 5
 shoot 06-call
 audible
-click 820 678
+click 808 678
 sleep 2
 shoot 06-screen-filled
 act key Escape
 sleep 1
-click 962 72
+click 950 72
 sleep 3
 shoot 06-share-choices
 click 480 430
 sleep 5
 shoot 06-screens-both-ways
-click 962 72
+click 950 72
 sleep 1
 watched "$out/peer-Dilnoza.log"
-click 40 76
+click 48 72
 shoot 06-call-elsewhere
-click 40 138
-click 1008 72
+click 471 200
+click 996 72
 shoot 06-call-ended
-click 40 66
+click 48 72
 shoot 07-home-connected
-click 200 200
+click 135 200
 sleep 0.2
 shoot 08-calling
-click 40 66
+click 48 72
 shoot 09-home-two
-click 40 712
+click 95 749
 act type "Harvest"
 click 445 430
 click 547 430
@@ -166,7 +182,7 @@ shoot 10-new-group
 click 600 523
 sleep 1
 shoot 10-group-made
-click 40 752
+click 205 749
 shoot 11-settings
 close
 

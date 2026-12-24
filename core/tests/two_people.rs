@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tempfile::TempDir;
-use tincan_core::{Command, EndpointId, Event, Flow, Handle, Link, Place, Saved, Standing, TransferKey};
+use tincan_core::{Account, Command, EndpointId, Event, Flow, Handle, Link, Place, Saved, Standing, TransferKey};
 
 struct Person {
     home: TempDir,
@@ -274,11 +274,22 @@ async fn a_username_is_enough_to_connect() {
         Event::Saved(saved) => saved.username,
         _ => None,
     };
-    ann.handle.tell(Command::Claim(hers.clone()));
+    let enter =
+        |account, name: &str, password: &str| Command::Enter { account, name: name.into(), password: password.into() };
+    let refused = |event| matches!(event, Event::Refused(_)).then_some(());
+    ann.handle.tell(enter(Account::New, &hers, "biscuits in a tin"));
     assert_eq!(wait(&mut ann.events, named).await, hers);
-    ben.handle.tell(Command::Claim(hers.clone()));
-    wait(&mut ben.events, |event| matches!(event, Event::Taken(name) if name == hers).then_some(())).await;
-    ben.handle.tell(Command::Claim(theirs.clone()));
+    ben.handle.tell(enter(Account::New, &hers, "thread and needle"));
+    wait(&mut ben.events, refused).await;
+    ben.handle.tell(enter(Account::Mine, &hers, "thread and needle"));
+    wait(&mut ben.events, refused).await;
+    ben.handle.tell(enter(Account::Mine, &hers, "biscuits in a tin"));
+    assert_eq!(wait(&mut ben.events, named).await, hers);
+    ann.handle.tell(Command::Password("a much better one".into()));
+    wait(&mut ann.events, |event| matches!(event, Event::Renewed).then_some(())).await;
+    let left = |event| matches!(event, Event::Saved(saved) if saved.username.is_none()).then_some(());
+    wait(&mut ben.events, left).await;
+    ben.handle.tell(enter(Account::New, &theirs, "thread and needle"));
     assert_eq!(wait(&mut ben.events, named).await, theirs);
 
     ann.handle.tell(Command::Find("test_nobody_at_all".into()));

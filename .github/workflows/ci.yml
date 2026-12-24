@@ -116,7 +116,14 @@ jobs:
         with: { name: tincan-linux-x64, path: bin }
       - uses: actions/download-artifact@v8
         with: { name: peer, path: bin }
+      - uses: oven-sh/setup-bun@v2
+      - working-directory: server
+        run: |
+          bun install --frozen-lockfile
+          (bun run dev > server.log 2>&1 &)
+          timeout 60 sh -c 'until curl -s -o /dev/null http://127.0.0.1:8787; do sleep 1; done'
       - run: chmod +x bin/* && tests/screenshots.sh bin/tincan bin/peer screenshots
+        env: { TINCAN_SERVER: "http://127.0.0.1:8787" }
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with: { name: screenshots, path: screenshots }

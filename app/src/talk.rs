@@ -19,7 +19,7 @@ impl Root {
         let colors = palette(cx);
         let faces = self.me.map_or(Vec::new(), |me| self.people.others(place, me));
         let lines: Vec<_> = faces.iter().filter_map(|face| self.people.line(face)).collect();
-        if let Some(cords) = &self.talk_cords {
+        if let Some(cords) = &self.cords {
             cords.update(cx, |cords, cx| cords.show(lines, cx));
         }
         let anyone = faces.iter().any(Face::is_open);
@@ -106,10 +106,10 @@ impl Root {
             2..=3 => 84.,
             _ => 60.,
         };
-        let mine = self.me.map(|me| placed(patch(me, 104.), me, &self.talk_places));
+        let mine = self.me.map(|me| placed(patch(me, 104.), me, &self.places));
         let single = matches!(place, Place::Peer(_));
         let theirs = faces.iter().map(|face| {
-            let figure = placed(patch(face.id, tall), face.id, &self.talk_places);
+            let figure = placed(patch(face.id, tall), face.id, &self.places);
             div()
                 .flex()
                 .flex_col()
@@ -145,6 +145,25 @@ impl Root {
         };
         let connected = faces.iter().any(Face::is_open);
         let theirs: Vec<_> = theirs.collect();
+        let elsewhere = self.people.unread_elsewhere(place);
+        let back = div()
+            .relative()
+            .flex_none()
+            .child(
+                icon_button("back", "arrow-left", "Everyone", cx)
+                    .on_click(cx.listener(|root, _, window, cx| root.go(None, window, cx))),
+            )
+            .when(elsewhere > 0, |el| el.child(badge(elsewhere, cx).absolute().top(px(-6.)).right(px(-6.))));
+        let names = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .map(|el| if narrow { el.flex_col() } else { el.items_center().gap(px(12.)) })
+            .child(title(self.people.title(place), if narrow { 20. } else { 24. }).min_w_0().truncate())
+            .child(
+                div().min_w_0().truncate().text_color(if connected { colors.good } else { colors.soft }).child(status),
+            );
+        let calling = self.people.on_call == Some(place);
         div()
             .id("head")
             .relative()
@@ -164,22 +183,15 @@ impl Root {
                 div()
                     .absolute()
                     .top(px(16.) + edges(window).top)
-                    .left(px(24.))
+                    .left(px(16.))
                     .right(px(16.))
                     .flex()
                     .items_center()
-                    .gap(px(12.))
-                    .child(title(self.people.title(place), 24.).min_w_0().truncate())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(if connected { colors.good } else { colors.soft })
-                            .child(status),
-                    )
+                    .gap(px(if narrow { 4. } else { 12. }))
+                    .child(back)
+                    .child(names)
                     .children(self.call_action(place, connected, cx))
-                    .children(self.actions(place, faces.first(), cx)),
+                    .when(!(narrow && calling), |el| el.children(self.actions(place, faces.first(), cx))),
             )
             .child(
                 div()
@@ -194,7 +206,7 @@ impl Root {
                     .children(mine)
                     .child(div().flex().items_center().gap(px(if narrow { 6. } else { 16. })).children(theirs)),
             )
-            .children(self.talk_cords.clone().map(|cords| div().absolute().inset_0().child(cords)))
+            .children(self.cords.clone().map(|cords| div().absolute().inset_0().child(cords)))
     }
 
     fn call_action(&self, place: Place, anyone: bool, cx: &mut Context<Self>) -> Option<AnyElement> {

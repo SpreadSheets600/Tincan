@@ -20,7 +20,6 @@ icons![
     "folder",
     "folder-open",
     "heart-handshake",
-    "house",
     "link",
     "log-out",
     "maximize",

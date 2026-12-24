@@ -42,27 +42,74 @@ class Person {
   }
 }
 
+const proof = () => hex(crypto.getRandomValues(new Uint8Array(32)).buffer)
 const some = () => `test_${Math.random().toString(36).slice(2, 12)}`
 
-test("a username belongs to one person", async () => {
+test("a username belongs to one account", async () => {
   const [asha, ben] = [await Person.arrive(), await Person.arrive()]
   expect(await asha.next()).toEqual({ t: "in", name: null })
   expect(await ben.next()).toEqual({ t: "in", name: null })
   const name = some()
-  asha.say({ t: "claim", name })
-  expect(await asha.next()).toEqual({ t: "claimed", name })
-  for (const bad of [name, "tincan", "Ab", "1abc", "a b c", "x".repeat(21), "a'; DROP TABLE users;"]) {
-    ben.say({ t: "claim", name: bad })
+  asha.say({ t: "join", name, proof: proof() })
+  expect(await asha.next()).toEqual({ t: "welcome", name })
+  for (const bad of [name, "tincan", "Ab", "1abc", "a b c", "x".repeat(21), "a'; DROP TABLE accounts;"]) {
+    ben.say({ t: "join", name: bad, proof: proof() })
     expect(await ben.next()).toEqual({ t: "taken", name: bad })
   }
+})
+
+test("a password opens an account on another device, until it is changed", async () => {
+  const [phone, computer, ben] = [await Person.arrive(), await Person.arrive(), await Person.arrive()]
+  await Promise.all([phone.next(), computer.next(), ben.next()])
+  const [name, right] = [some(), proof()]
+  phone.say({ t: "join", name, proof: right })
+  await phone.next()
+  computer.say({ t: "enter", name, proof: proof() })
+  expect(await computer.next()).toEqual({ t: "wrong", name })
+  computer.say({ t: "enter", name: some(), proof: right })
+  expect((await computer.next()).t).toBe("wrong")
+  computer.say({ t: "enter", name, proof: right })
+  expect(await computer.next()).toEqual({ t: "welcome", name })
+
+  ben.say({ t: "knock", to: name })
+  expect(await ben.next()).toEqual({ t: "knocked", to: name })
+  expect(await phone.next()).toEqual({ t: "knock", key: ben.key, name: null })
+  expect(await computer.next()).toEqual({ t: "knock", key: ben.key, name: null })
+
+  const fresh = proof()
+  phone.say({ t: "renew", proof: fresh })
+  expect(await phone.next()).toEqual({ t: "renewed" })
+  expect(await computer.next()).toEqual({ t: "in", name: null })
+  computer.say({ t: "renew", proof: proof() })
+  expect(await computer.next()).toEqual({ t: "in", name: null })
+  computer.say({ t: "enter", name, proof: right })
+  expect(await computer.next()).toEqual({ t: "wrong", name })
+  computer.say({ t: "enter", name, proof: fresh })
+  expect(await computer.next()).toEqual({ t: "welcome", name })
+  computer.say({ t: "leave" })
+  expect(await computer.next()).toEqual({ t: "in", name: null })
+})
+
+test("guessing a password stops after ten tries", async () => {
+  const [asha, thief] = [await Person.arrive(), await Person.arrive()]
+  await Promise.all([asha.next(), thief.next()])
+  const [name, right] = [some(), proof()]
+  asha.say({ t: "join", name, proof: right })
+  await asha.next()
+  for (let n = 0; n < 10; n++) {
+    thief.say({ t: "enter", name, proof: proof() })
+    expect((await thief.next()).t).toBe("wrong")
+  }
+  thief.say({ t: "enter", name, proof: right })
+  expect(await thief.next()).toEqual({ t: "locked", name })
 })
 
 test("knocking shows who knocks and answering shows who answers", async () => {
   const [asha, ben] = [await Person.arrive(), await Person.arrive()]
   await Promise.all([asha.next(), ben.next()])
   const [hers, theirs] = [some(), some()]
-  asha.say({ t: "claim", name: hers })
-  ben.say({ t: "claim", name: theirs })
+  asha.say({ t: "join", name: hers, proof: proof() })
+  ben.say({ t: "join", name: theirs, proof: proof() })
   await Promise.all([asha.next(), ben.next()])
   asha.say({ t: "knock", to: theirs, key: "f".repeat(64), name: "someone_else" })
   expect(await asha.next()).toEqual({ t: "knocked", to: theirs })
@@ -79,7 +126,7 @@ test("nobody sees whether a stranger is there", async () => {
   const [asha, ben] = [await Person.arrive(), await Person.arrive()]
   await Promise.all([asha.next(), ben.next()])
   const name = some()
-  ben.say({ t: "claim", name })
+  ben.say({ t: "join", name, proof: proof() })
   await ben.next()
   ben.socket.close()
   await Bun.sleep(500)

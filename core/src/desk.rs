@@ -1,5 +1,6 @@
 use crate::node::Heard;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use argon2::{Algorithm, Argon2, Params, Version};
 use data_encoding::HEXLOWER;
 use futures::{SinkExt, StreamExt};
 use http::{HeaderValue, Uri, header::AUTHORIZATION};
@@ -22,10 +23,13 @@ const SILENCE: Duration = Duration::from_secs(60);
 const SOON: Duration = Duration::from_secs(2);
 const LATE: Duration = Duration::from_secs(120);
 
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum Ask {
-    Claim { name: String },
+    Join { name: String, proof: String },
+    Enter { name: String, proof: String },
+    Renew { proof: String },
+    Leave,
     Knock { to: Whom },
     Answer { to: EndpointId, relay: RelayUrl },
 }
@@ -52,12 +56,15 @@ pub enum Note {
     In {
         name: Option<String>,
     },
-    Claimed {
+    Welcome {
         name: String,
     },
     Taken {
         name: String,
     },
+    Wrong,
+    Locked,
+    Renewed,
     Knocked {
         to: Whom,
     },
@@ -85,6 +92,19 @@ pub fn is_username(name: &str) -> bool {
     (3..=20).contains(&name.len())
         && name.starts_with(|c: char| c.is_ascii_lowercase())
         && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+pub fn is_password(password: &str) -> bool {
+    (10..=200).contains(&password.chars().count())
+}
+
+pub fn proof(name: &str, password: &str) -> Result<String> {
+    let params = Params::new(64 * 1024, 3, 1, Some(32)).map_err(|error| anyhow!("{error}"))?;
+    let mut proof = [0; 32];
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(password.as_bytes(), format!("tincan-account/1 {name}").as_bytes(), &mut proof)
+        .map_err(|error| anyhow!("{error}"))?;
+    Ok(HEXLOWER.encode(&proof))
 }
 
 pub async fn stay(key: SecretKey, mut asks: mpsc::UnboundedReceiver<Ask>, heard: mpsc::Sender<Heard>) {
@@ -168,6 +188,18 @@ mod tests {
         assert!(matches!(note, Note::Nobody { to: Whom::Name(name) } if name == "asha"));
         let ask = Ask::Knock { to: Whom::Key(key) };
         assert_eq!(serde_json::to_string(&ask).unwrap(), format!(r#"{{"t":"knock","to":"{key}"}}"#));
+        assert_eq!(serde_json::to_string(&Ask::Leave).unwrap(), r#"{"t":"leave"}"#);
+        assert!(matches!(serde_json::from_str(r#"{"t":"wrong","name":"asha"}"#).unwrap(), Note::Wrong));
         assert!(is_username("asha_7") && !is_username("Asha") && !is_username("7asha") && !is_username("as"));
+    }
+
+    #[test]
+    fn a_proof_depends_on_the_name_and_the_password() {
+        let first = proof("asha", "biscuits in a tin").unwrap();
+        assert_eq!(first.len(), 64);
+        assert_eq!(first, proof("asha", "biscuits in a tin").unwrap());
+        assert_ne!(first, proof("ben", "biscuits in a tin").unwrap());
+        assert_ne!(first, proof("asha", "biscuits in a box").unwrap());
+        assert!(is_password("0123456789") && !is_password("012345678"));
     }
 }

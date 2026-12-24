@@ -6,23 +6,37 @@ use crate::ui::*;
 use gpui::{prelude::*, *};
 use image::{Frame, RgbaImage};
 use std::{collections::HashSet, sync::Arc};
-use tincan_core::{Command, EndpointId, MOST_MEMBERS, Safety, Source, What, is_username, safety};
+use tincan_core::{Account, Command, EndpointId, MOST_MEMBERS, Safety, Source, What, safety};
 
 actions!(tincan, [Close]);
 
-const ONLINE: &str = "A small server keeps your username and passes on who wants to connect. Relays run by n0 help the two devices find a way to each other, and see their IP addresses. Files, messages and calls go straight between you, never through either.";
+const ONLINE: &str = "A small server keeps your username, never your password, and passes on who wants to connect. Relays run by n0 help the two devices find a way to each other, and see their IP addresses. Files, messages and calls go straight between you, never through either.";
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", Close, Some("Tincan"))]);
 }
 
 pub enum Sheet {
-    Welcome { username: Entity<TextField>, trouble: Option<SharedString>, _submit: Subscription },
-    Settings { name: Entity<TextField>, username: Entity<TextField> },
+    Account(LogIn),
+    Settings(Entity<TextField>),
     Share(Option<Vec<Shown>>),
     Check(EndpointId, Safety),
     Gather { name: Entity<TextField>, picked: HashSet<EndpointId> },
     Add(u64),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Purpose {
+    Enter(Account),
+    Renew,
+}
+
+pub struct LogIn {
+    purpose: Purpose,
+    username: Entity<TextField>,
+    password: Entity<TextField>,
+    trouble: Option<SharedString>,
+    _submit: [Subscription; 2],
 }
 
 pub struct Shown {
@@ -39,49 +53,61 @@ impl Root {
         cx.notify();
     }
 
-    pub fn open_welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let username = cx.new(|cx| TextField::new("username", cx));
-        let submit = cx.subscribe(&username, |root: &mut Self, _, event, cx| {
+    pub fn open_account(&mut self, purpose: Purpose, window: &mut Window, cx: &mut Context<Self>) {
+        let username = cx.new(|cx| TextField::new("Username", cx));
+        let password = cx.new(|cx| TextField::secret("Password", cx));
+        let next = cx.subscribe_in(&username, window, |root: &mut Self, _, event, window, cx| {
+            if let (FieldEvent::Submitted, Some(Sheet::Account(login))) = (event, &root.sheet) {
+                window.focus(&login.password.focus_handle(cx), cx);
+            }
+        });
+        let submit = cx.subscribe(&password, |root: &mut Self, _, event, cx| {
             if matches!(event, FieldEvent::Submitted) {
-                root.claim(cx);
+                root.enter(cx);
             }
         });
         if !cfg!(target_os = "android") {
-            window.focus(&username.focus_handle(cx), cx);
+            let first = if purpose == Purpose::Renew { &password } else { &username };
+            window.focus(&first.focus_handle(cx), cx);
         }
-        self.sheet = Some(Sheet::Welcome { username, trouble: None, _submit: submit });
+        self.sheet =
+            Some(Sheet::Account(LogIn { purpose, username, password, trouble: None, _submit: [next, submit] }));
         cx.notify();
     }
 
-    fn claim(&mut self, cx: &mut Context<Self>) {
-        let Some(Sheet::Welcome { username, .. } | Sheet::Settings { username, .. }) = &self.sheet else { return };
-        let name = username.read(cx).text().trim().trim_start_matches('@').to_lowercase();
-        if self.people.saved.username.as_ref() == Some(&name) {
-            return;
-        }
-        if !is_username(&name) {
-            return self.trouble("A username has 3 to 20 letters, digits or _, and starts with a letter.", cx);
-        }
-        self.trouble("Asking for it", cx);
-        self.handle.tell(Command::Claim(name));
+    fn enter(&mut self, cx: &mut Context<Self>) {
+        let Some(Sheet::Account(login)) = &mut self.sheet else { return };
+        let password = login.password.read(cx).text().to_owned();
+        let command = match login.purpose {
+            Purpose::Renew => Command::Password(password),
+            Purpose::Enter(account) => {
+                let name = login.username.read(cx).text().trim().trim_start_matches('@').to_lowercase();
+                Command::Enter { account, name, password }
+            }
+        };
+        login.trouble = Some("One moment".into());
+        self.handle.tell(command);
+        cx.notify();
     }
 
-    fn trouble(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
-        let text = text.into();
+    pub fn account_refused(&mut self, why: String, cx: &mut Context<Self>) {
         match &mut self.sheet {
-            Some(Sheet::Welcome { trouble, .. }) => *trouble = Some(text),
-            _ => self.say(text, cx),
+            Some(Sheet::Account(login)) => login.trouble = Some(why.into()),
+            _ => self.say(why, cx),
         }
-        cx.notify();
     }
 
-    pub fn username_refused(&mut self, name: &str, cx: &mut Context<Self>) {
-        self.trouble(format!("@{name} is taken. Try another one."), cx);
-    }
-
-    pub fn username_settled(&mut self, cx: &mut Context<Self>) {
-        if let Some(Sheet::Welcome { .. }) = self.sheet {
+    pub fn account_settled(&mut self, cx: &mut Context<Self>) {
+        if let Some(Sheet::Account(_)) = self.sheet {
             self.close_sheet(cx);
+        }
+    }
+
+    pub fn logged_in(&mut self, cx: &mut Context<Self>) {
+        if let Some(Sheet::Account(LogIn { purpose: Purpose::Enter(_), .. })) = self.sheet
+            && self.people.saved.username.is_some()
+        {
+            self.account_settled(cx);
         }
     }
 
@@ -117,13 +143,7 @@ impl Root {
             field.set_text(mine, window, cx);
             field
         });
-        let mine = self.people.saved.username.clone().unwrap_or_default();
-        let username = cx.new(|cx| {
-            let mut field = TextField::new("username", cx);
-            field.set_text(mine, window, cx);
-            field
-        });
-        self.sheet = Some(Sheet::Settings { name, username });
+        self.sheet = Some(Sheet::Settings(name));
         cx.notify();
     }
 
@@ -142,10 +162,15 @@ impl Root {
     pub fn sheet_layer(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let colors = palette(cx);
         let (heading, content) = match self.sheet.as_ref()? {
-            Sheet::Welcome { username, trouble, .. } => {
-                ("Pick a username", self.welcome(username.clone(), trouble.clone(), cx))
+            Sheet::Account(login) => {
+                let heading = match login.purpose {
+                    Purpose::Enter(Account::New) => "Make an account",
+                    Purpose::Enter(Account::Mine) => "Log in",
+                    Purpose::Renew => "New password",
+                };
+                (heading, self.account(login, cx))
             }
-            Sheet::Settings { name, username } => ("Settings", self.settings(name.clone(), username.clone(), cx)),
+            Sheet::Settings(name) => ("Settings", self.settings(name.clone(), cx)),
             Sheet::Share(shown) => ("What to share", self.share_choices(shown.as_deref(), cx)),
             Sheet::Check(id, safety) => ("Is it them?", self.check(*id, *safety, cx)),
             Sheet::Gather { name, picked } => ("New group", self.gather(name.clone(), picked, cx)),
@@ -192,24 +217,53 @@ impl Root {
         Some(scrim)
     }
 
-    fn welcome(&self, username: Entity<TextField>, trouble: Option<SharedString>, cx: &mut Context<Self>) -> Div {
+    fn account(&self, login: &LogIn, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
-        let take =
-            button("take", "Take this one", Tone::Thread, cx).on_click(cx.listener(|root, _, _, cx| root.claim(cx)));
-        let stay = button("stay", "Only use this network", Tone::Quiet, cx).on_click(cx.listener(|root, _, _, cx| {
-            root.handle.tell(Command::Online(false));
-            root.close_sheet(cx);
-        }));
+        let (about, act, other) = match login.purpose {
+            Purpose::Enter(Account::New) => (
+                "Pick a username that stays yours, so people can find you from anywhere. The password is for your other devices: at least 10 characters. Nobody can send you a new one, so keep it somewhere safe.",
+                "Make it",
+                Some(("I have an account", Account::Mine)),
+            ),
+            Purpose::Enter(Account::Mine) => (
+                "Use the username and password you already have. People who look for you are then heard on all your devices.",
+                "Log in",
+                Some(("I am new here", Account::New)),
+            ),
+            Purpose::Renew => {
+                ("At least 10 characters. Your other devices are logged out and need the new one.", "Change it", None)
+            }
+        };
+        let act = button("enter", act, Tone::Thread, cx).on_click(cx.listener(|root, _, _, cx| root.enter(cx)));
+        let other = other.map(|(label, account)| {
+            button("other", label, Tone::Quiet, cx).on_click(cx.listener(move |root, _, _, cx| {
+                if let Some(Sheet::Account(login)) = &mut root.sheet {
+                    login.purpose = Purpose::Enter(account);
+                    login.trouble = None;
+                }
+                cx.notify();
+            }))
+        });
+        let stay = (!self.people.saved.greeted).then(|| {
+            button("stay", "Only use this network", Tone::Quiet, cx).on_click(cx.listener(|root, _, _, cx| {
+                root.handle.tell(Command::Online(false));
+                root.close_sheet(cx);
+            }))
+        });
+        let enters = login.purpose != Purpose::Renew;
         div()
             .flex()
             .flex_col()
-            .gap(px(16.))
-            .children(self.me.map(|me| div().flex().justify_center().child(patch(me, 132.))))
-            .child(div().child("This patch is yours, sewn from the key on this device. Pick a username, and people can find you from anywhere."))
-            .child(well(username, cx))
-            .children(trouble.map(|text| div().font_weight(FontWeight::MEDIUM).child(text)))
-            .child(div().flex().flex_wrap().gap(px(8.)).child(take).child(stay))
-            .child(div().text_color(colors.soft).text_size(px(14.)).line_height(px(20.)).child(ONLINE))
+            .gap(px(14.))
+            .children(self.me.map(|me| div().flex().justify_center().child(patch(me, 112.))))
+            .child(about)
+            .when(enters, |el| el.child(well(login.username.clone(), cx)))
+            .child(well(login.password.clone(), cx))
+            .children(login.trouble.clone().map(|text| div().font_weight(FontWeight::MEDIUM).child(text)))
+            .child(div().flex().flex_wrap().gap(px(8.)).child(act).children(other).children(stay))
+            .when(enters, |el| {
+                el.child(div().text_color(colors.soft).text_size(px(14.)).line_height(px(20.)).child(ONLINE))
+            })
     }
 
     fn share_choices(&self, shown: Option<&[Shown]>, cx: &mut Context<Self>) -> Div {
@@ -284,10 +338,10 @@ impl Root {
             .child(div().w_full().text_color(colors.soft).child(about))
     }
 
-    fn settings(&self, name: Entity<TextField>, username: Entity<TextField>, cx: &mut Context<Self>) -> Div {
+    fn settings(&self, name: Entity<TextField>, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let saved = &self.people.saved;
-        let part = |heading: &'static str, about: String| {
+        let part = |heading: SharedString, about: String| {
             div()
                 .flex_1()
                 .min_w_0()
@@ -334,7 +388,29 @@ impl Root {
             })
             .detach();
         }));
-        let claim = button("claim", "Take it", Tone::Quiet, cx).on_click(cx.listener(|root, _, _, cx| root.claim(cx)));
+        let account = match &saved.username {
+            Some(username) => {
+                let renew = button("renew", "New password", Tone::Quiet, cx)
+                    .on_click(cx.listener(|root, _, window, cx| root.open_account(Purpose::Renew, window, cx)));
+                let leave = button("log-out", "Log out", Tone::Quiet, cx)
+                    .on_click(cx.listener(|root, _, _, _| root.handle.tell(Command::LogOut)));
+                let about = "Your username. Log in with it on your other devices.".into();
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(part(format!("@{username}").into(), about))
+                    .child(div().flex().flex_wrap().gap(px(8.)).child(renew).child(leave))
+            }
+            None => {
+                let enter =
+                    button("log-in", "Log in", Tone::Thread, cx).on_click(cx.listener(|root, _, window, cx| {
+                        root.open_account(Purpose::Enter(Account::Mine), window, cx);
+                    }));
+                let about = "With an account, people find you by your username from anywhere.".into();
+                div().flex().items_center().gap(px(16.)).child(part("You are not logged in".into(), about)).child(enter)
+            }
+        };
         let link = button("link", "Copy", Tone::Quiet, cx).on_click(cx.listener(|root, _, _, cx| root.copy_link(cx)));
         let row = |heading: &'static str, field: Entity<TextField>, save: Stateful<Div>, cx: &App| {
             div()
@@ -349,13 +425,13 @@ impl Root {
             .flex_col()
             .gap(px(24.))
             .child(row("Your name", name, rename, cx))
-            .child(row("Your username", username, claim, cx))
+            .child(account)
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(16.))
-                    .child(part("Files are saved in", saved.downloads.display().to_string()))
+                    .child(part("Files are saved in".into(), saved.downloads.display().to_string()))
                     .when(!cfg!(target_os = "android"), |el| el.child(folder)),
             )
             .child(
@@ -363,7 +439,7 @@ impl Root {
                     .flex()
                     .items_start()
                     .gap(px(16.))
-                    .child(part("Reach people anywhere", ONLINE.into()))
+                    .child(part("Reach people anywhere".into(), ONLINE.into()))
                     .child(online),
             )
             .child(
@@ -372,7 +448,7 @@ impl Root {
                     .items_start()
                     .gap(px(16.))
                     .child(part(
-                        "Hide on this network",
+                        "Hide on this network".into(),
                         "Nobody on the same network sees you by themselves. You still see them.".into(),
                     ))
                     .child(hidden),
@@ -383,7 +459,7 @@ impl Root {
                     .items_center()
                     .gap(px(16.))
                     .child(part(
-                        "Your link",
+                        "Your link".into(),
                         "Connects without a username. It holds your IP address, so give it only to people you trust."
                             .into(),
                     ))

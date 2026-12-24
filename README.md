@@ -9,7 +9,7 @@ one device to another, on Windows, Linux, macOS and Android.
 - **Messages**, while you are connected.
 - **Calls**, between two people or a whole group, with a screen or a single window to show. Change it while you share.
 - **Friends and groups.** Friends are let in without asking.
-- **Usernames**, so people find you from anywhere.
+- **An account** with a username that stays yours, so people find you from anywhere, on all your devices.
 
 ## Get it
 
@@ -22,7 +22,7 @@ about it, because it is not signed by a known company. On Android, uninstall the
 
 Type their username. They are asked, and when they let you in the two devices connect directly.
 
-People on the same network appear by themselves. Pull the needle onto them, or press them. A link, from the settings,
+People on the same network appear by themselves. Press them to connect. A link, from the settings,
 connects without a username or a server.
 
 ## Good to know

@@ -78,16 +78,7 @@ pub fn button(id: impl Into<ElementId>, label: &'static str, tone: Tone, cx: &Ap
 }
 
 pub fn icon_button(id: impl Into<ElementId>, name: &'static str, label: &'static str, cx: &App) -> Stateful<Div> {
-    tinted_button(id, name, label, palette(cx).ink, cx)
-}
-
-pub fn tinted_button(
-    id: impl Into<ElementId>,
-    name: &'static str,
-    label: &'static str,
-    ink: Hsla,
-    cx: &App,
-) -> Stateful<Div> {
+    let ink = palette(cx).ink;
     pressable(div().id(id), label, cx)
         .flex()
         .flex_none()
@@ -99,6 +90,23 @@ pub fn tinted_button(
         .active(|s| s.opacity(0.6))
         .tooltip(move |_, cx| cx.new(|_| Tip(label)).into())
         .child(icon(name, 20., ink))
+}
+
+pub fn badge(count: usize, cx: &App) -> Div {
+    let colors = palette(cx);
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .min_w(px(22.))
+        .h(px(22.))
+        .px(px(6.))
+        .rounded(px(11.))
+        .bg(colors.thread)
+        .text_color(colors.on_thread)
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(count.min(99).to_string())
 }
 
 pub struct Tip(pub &'static str);

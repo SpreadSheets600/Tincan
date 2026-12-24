@@ -11,7 +11,7 @@ Files, chat, calls and screens, straight from one computer to another. Rust and 
   requests, issues, releases or docs.
 - Conventional Commits. After the first version: an issue, a branch, and a pull request that closes it, merged with a
   title like `feat: calls (#4)`.
-- The server in `server/` knows usernames, keys and who knocks on whom, and nothing else. Files, chat and calls only go
+- The server in `server/` knows usernames, a locked form of each password, keys and who knocks on whom, and nothing else. Files, chat and calls only go
   over a direct connection: `node::direct` waits for one, and `node::stay_direct` hangs up without it.
 - Whatever arrives from someone else is checked where it is read: lengths in `wire.rs`, names of files in
   `files::safe_parts`, who may say what in `hub.rs`.

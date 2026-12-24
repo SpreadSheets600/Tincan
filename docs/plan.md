@@ -19,14 +19,19 @@ sees what.
 
 ## The server
 
-A Worker, a D1 table of usernames, and a Durable Object for each device that is online. A device proves its key with a
+A Worker, D1 tables of accounts and their devices, and a Durable Object for each device that is online. A device proves its key with a
 signature and keeps a WebSocket open.
 
 | From a device | To a device |
 | --- | --- |
-| `claim` a username | `claimed`, or `taken` |
+| `join` with a new username, or `enter` with one you have | `welcome`, or `taken`, `wrong` or `locked` |
+| `renew` the password | `renewed`, and the other devices are logged out |
+| `leave` the account | `in`, without a username |
 | `knock` on a username or a key | `knocked` or `nobody`, and `knock` for the other one |
 | `answer` with a relay to meet at | `answered` for the one who knocked, who then connects |
+
+A username stays with its account. Each device keeps a key of its own, and the account lists the keys of up to eight
+devices. A knock on a username reaches all of them, and the first to answer is connected.
 
 Friends answer each other by themselves, so opening Tincan is enough to be connected again.
 

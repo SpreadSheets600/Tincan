@@ -1,6 +1,6 @@
 use futures::{StreamExt, executor::block_on_stream};
 use std::{collections::HashMap, env, path::PathBuf, time::Instant};
-use tincan_core::{Command, Event, Flow, Handle, Place, Saved, Standing};
+use tincan_core::{Account, Command, Event, Flow, Handle, Place, Saved, Standing};
 
 fn main() -> anyhow::Result<()> {
     let mut words = env::args().skip(1);
@@ -17,7 +17,7 @@ fn main() -> anyhow::Result<()> {
     let shares = env::var_os("PEER_SHARES").is_some();
     let mut called = false;
     if let Ok(username) = env::var("PEER_USERNAME") {
-        handle.tell(Command::Claim(username));
+        handle.tell(Command::Enter { account: Account::New, name: username, password: "biscuits in a tin".into() });
     }
     for event in block_on_stream(events.boxed()) {
         println!("{event:?}");
