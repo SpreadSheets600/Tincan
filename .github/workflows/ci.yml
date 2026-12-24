@@ -124,6 +124,7 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v7
+        with: { submodules: true }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: LABSN/sound-ci-helpers@v1
