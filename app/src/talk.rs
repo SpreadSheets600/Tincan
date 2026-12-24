@@ -104,6 +104,7 @@ impl Root {
         let colors = palette(cx);
         let narrow = compact(window);
         let edges = edges(window);
+        let above = self.above(window);
         let on_call = self.people.on_call == Some(place);
         let roomy = window.viewport_size().height - edges.top - edges.bottom > px(560.);
         let thread = roomy && !(on_call && (narrow || !self.screens.is_empty()));
@@ -125,7 +126,7 @@ impl Root {
             .border_color(colors.ink.opacity(0.3));
         let bar = div()
             .absolute()
-            .top(edges.top)
+            .top(above)
             .left(px(if narrow { 8. } else { 16. }))
             .right(px(if narrow { 8. } else { 16. }))
             .h(px(BAR))
@@ -137,7 +138,7 @@ impl Root {
             .children(self.acts(place, &faces, cx));
         let head = div().id("head").relative().flex_none().child(line).child(bar);
         if !thread {
-            return head.h(px(BAR) + edges.top);
+            return head.h(px(BAR) + above);
         }
         let side = px(if narrow { 20. } else { 44. });
         let mine = self.me.map(|me| placed(patch(me, if narrow { 76. } else { 104. }), me, &self.places));
@@ -171,7 +172,7 @@ impl Root {
                 .justify_center()
                 .child(act)
         });
-        head.h(px(BAR + strip) + edges.top)
+        head.h(px(BAR + strip) + above)
             .child(patches)
             .children(self.cords.clone().map(|cords| div().absolute().inset_0().child(cords)))
             .children(middle)

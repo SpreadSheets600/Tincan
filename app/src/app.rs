@@ -401,25 +401,38 @@ impl Root {
             .on_click(cx.listener(move |root, _, _, _| root.handle.tell(Command::EndCall(place))))
     }
 
+    fn elsewhere(&self) -> Option<Place> {
+        self.people.on_call.filter(|place| self.page != Some(*place))
+    }
+
+    pub fn above(&self, window: &Window) -> Pixels {
+        if self.elsewhere().is_some() { Pixels::ZERO } else { edges(window).top }
+    }
+
     fn call_elsewhere(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let place = self.people.on_call.filter(|place| self.page != Some(*place))?;
+        let place = self.elsewhere()?;
         let faces = self.people.others(place);
         let back = pressable(div().id("back"), "Back to the call", cx)
             .flex()
+            .min_w_0()
             .items_center()
             .gap(px(12.))
             .rounded(RADIUS)
             .px(px(6.))
             .child(cluster(&faces, 40.))
             .child(
-                div().font_weight(FontWeight::SEMIBOLD).child(format!("On a call with {}", self.people.title(place))),
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(format!("On a call with {}", self.people.title(place))),
             )
             .on_click(cx.listener(move |root, _, window, cx| root.go(Some(place), window, cx)));
         let pill =
-            felt(18., cx).id("elsewhere").occlude().flex().items_center().gap(px(14.)).p(px(10.)).child(back).child(
+            felt(18., cx).id("elsewhere").flex().min_w_0().items_center().gap(px(14.)).p(px(10.)).child(back).child(
                 div().flex().flex_none().gap(px(6.)).child(self.mute_button(cx)).child(self.end_button(place, cx)),
             );
-        let centred = div().absolute().top(px(46.) + edges(window).top).left_0().right_0().flex().justify_center();
+        let centred = div().flex().flex_none().justify_center().px(px(12.)).pt(px(4.) + edges(window).top).pb(px(10.));
         Some(centred.child(arriving("elsewhere-in", pill)))
     }
 
@@ -639,9 +652,8 @@ impl Render for Root {
             Some(place) => self.talk_page(place, window, cx).into_any_element(),
             None => self.shelf_page(window, cx).into_any_element(),
         };
-        let away = self.people.on_call.is_some_and(|place| self.page != Some(place));
         let edges = edges(window);
-        let below = px(if away { 112. } else { 50. }) + edges.top;
+        let below = px(if self.elsewhere().is_some() { 112. } else { 50. }) + edges.top;
         let said = self.said.clone().map(|text| {
             let toast = div()
                 .relative()
@@ -699,9 +711,9 @@ impl Render for Root {
             .text_size(px(15.))
             .line_height(px(21.))
             .when(has_titlebar(window), |el| el.child(self.titlebar(window, cx)))
+            .children(self.call_elsewhere(window, cx))
             .child(div().relative().flex_1().min_h_0().w_full().child(page))
             .children(said)
-            .children(self.call_elsewhere(window, cx))
             .child(self.asks(window, cx))
             .children(sheet)
             .children(self.filled(window, cx))

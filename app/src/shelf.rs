@@ -26,7 +26,7 @@ impl Root {
             .min_h_0()
             .overflow_y_scroll()
             .px(if compact(window) { px(20.) } else { px(44.) })
-            .pt(px(28.) + edges(window).top)
+            .pt(px(28.) + self.above(window))
             .pb(px(36.))
             .flex()
             .flex_col()

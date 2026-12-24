@@ -160,7 +160,7 @@ shoot 06-share-choices
 click 480 430
 sleep 5
 shoot 06-screens-both-ways
-click 976 142
+click 1022 142
 sleep 1
 watched "$out/peer-Dilnoza.log"
 click 38 68
@@ -175,7 +175,7 @@ shoot 08-connected
 click 1070 68
 sleep 0.2
 shoot 08-calling
-click 1160 142
+click 1160 267
 click 38 68
 shoot 09-home-two
 click 793 730
