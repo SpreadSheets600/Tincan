@@ -1,6 +1,6 @@
 use crate::app::{Draft, Root};
 use crate::clock;
-use crate::linen::{cloth, patch, placed, sewing};
+use crate::linen::{cloth, medal, patch, placed, sewing};
 use crate::people::{Entry, Face, Moving, What};
 use crate::theme::{paint, palette};
 use crate::ui::*;
@@ -12,13 +12,13 @@ const BAR: f32 = 64.;
 const WIDEST: Pixels = px(560.);
 const COLUMN: Pixels = px(880.);
 const A_WHILE: u64 = 5 * 60 * 1000;
-const REACTIONS: [(Reaction, &str, &str); 6] = [
-    (Reaction::Heart, "heart", "Love it"),
-    (Reaction::Yes, "thumbs-up", "Yes"),
-    (Reaction::Laugh, "laugh", "Funny"),
-    (Reaction::Party, "party-popper", "Hooray"),
-    (Reaction::Fire, "flame", "Great"),
-    (Reaction::Sad, "frown", "Sad"),
+const REACTIONS: [(Reaction, &str); 6] = [
+    (Reaction::Heart, "Love it"),
+    (Reaction::Yes, "Yes"),
+    (Reaction::Laugh, "Funny"),
+    (Reaction::Party, "Hooray"),
+    (Reaction::Fire, "Great"),
+    (Reaction::Sad, "Sad"),
 ];
 
 #[derive(Clone, PartialEq)]
@@ -628,9 +628,9 @@ impl Root {
 
     fn reactions(&self, place: Place, said: &Said, cx: &mut Context<Self>) -> Option<Div> {
         let chips = said.reactions.iter().filter_map(|(with, people)| {
-            let (_, name, label) = REACTIONS.into_iter().find(|(reaction, ..)| reaction == with)?;
+            let (_, label) = REACTIONS.into_iter().find(|(reaction, _)| reaction == with)?;
             let mine = self.me.is_some_and(|me| people.contains(&me));
-            Some(self.reaction(place, said.mark, (*with, name, label), mine, Some(people.len()), cx))
+            Some(self.reaction(place, said.mark, (*with, label), mine, Some(people.len()), cx))
         });
         let chips: Vec<_> = chips.collect();
         (!chips.is_empty()).then(|| div().flex().flex_wrap().gap(px(4.)).children(chips))
@@ -640,15 +640,14 @@ impl Root {
         &self,
         place: Place,
         mark: u64,
-        (with, name, label): (Reaction, &'static str, &'static str),
+        (with, label): (Reaction, &'static str),
         mine: bool,
         count: Option<usize>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let colors = palette(cx);
         let ink = if mine { colors.thread } else { colors.ink };
-        let id = format!("{name}-{mark}-{}", count.is_some());
-        let sticker = |side: f32| img(name).flex_none().size(px(side));
+        let id = format!("{label}-{mark}-{}", count.is_some());
         pressable(div().id(ElementId::Name(id.clone().into())), label, cx)
             .aria_toggled(if mine { Toggled::True } else { Toggled::False })
             .group(id.clone())
@@ -662,19 +661,20 @@ impl Root {
                 Some(count) => el
                     .gap(px(5.))
                     .h(px(34.))
-                    .px(px(8.))
+                    .pl(px(3.))
+                    .pr(px(10.))
                     .rounded(px(17.))
                     .bg(ink.opacity(if mine { 0.16 } else { 0.09 }))
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(ink)
-                    .child(sticker(24.))
+                    .child(medal(with as usize, 28.))
                     .child(count.to_string()),
                 None => el
-                    .size(px(42.))
-                    .rounded(px(21.))
+                    .size(px(46.))
+                    .rounded(px(23.))
                     .when(mine, |el| el.bg(ink.opacity(0.16)))
-                    .child(sticker(30.).group_hover(id, |s| s.size(px(36.)))),
+                    .child(medal(with as usize, 38.).group_hover(id, |s| s.top(px(-3.)))),
             })
             .on_click(cx.listener(move |root, _, _, cx| {
                 root.handle.tell(Command::React(place, mark, with, !mine));

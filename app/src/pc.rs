@@ -32,8 +32,9 @@ use windows::{
             WindowsAndMessaging::{
                 ASFW_ANY, AllowSetForegroundWindow, GWL_EXSTYLE, GWL_STYLE, GetForegroundWindow, GetShellWindow,
                 GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, LWA_ALPHA, SW_HIDE, SW_SHOW,
-                SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindowAsync, WS_CAPTION, WS_EX_LAYERED,
-                WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+                SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes,
+                SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+                WS_EX_TRANSPARENT, WS_POPUP,
             },
         },
     },
@@ -245,10 +246,14 @@ pub fn show(window: &Window) {
     window.activate_window();
 }
 
-fn let_clicks_through(window: &Window) {
+fn float_over_games(window: &Window) {
     let Some(hwnd) = hwnd(window) else { return };
     let through = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+    let stays = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
     unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) & !(WS_CAPTION.0 as isize) | WS_POPUP.0 as isize;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+        SetWindowPos(hwnd, None, 0, 0, 0, 0, stays).ok();
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | through.0 as isize);
         SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA).ok();
     }
@@ -375,7 +380,7 @@ impl Root {
                 let (root, voices) = (cx.entity(), self.voices(place));
                 let options = Small::options();
                 self.pc.small = Some(cx.open_window(options, |window, cx| {
-                    let_clicks_through(window);
+                    float_over_games(window);
                     cx.new(|cx| Small::new(root, voices, cx))
                 }));
             }
