@@ -36,7 +36,7 @@ impl Root {
                 (true, true) => "Write something, or send files with the paperclip.",
                 (true, false) => "Write something, or drop files and folders anywhere here.",
             };
-            let hint = div().max_w(px(380.)).text_center().text_color(colors.soft).child(hint);
+            let hint = div().min_w_0().max_w(px(380.)).text_center().text_color(colors.soft).child(hint);
             div().absolute().inset_0().flex().items_center().justify_center().p(px(30.)).child(hint)
         });
         let pick = |id: &'static str, name: &'static str, label: &'static str, folders: bool| {
@@ -55,13 +55,14 @@ impl Root {
             .active(|s| s.opacity(0.7))
             .child(icon("arrow-up", 20., colors.on_thread))
             .on_click(cx.listener(|root, _, window, cx| root.say_it(window, cx)));
-        let composer = felt(18., cx)
+        let panels = self.has_panels(place, window);
+        let composer = felt(if panels { 12. } else { 18. }, cx)
             .flex()
             .flex_none()
             .items_center()
             .gap(px(6.))
-            .mx(px(12.))
-            .mb(px(12.) + edges(window).bottom)
+            .mx(px(if panels { 8. } else { 12. }))
+            .mb(if panels { px(8.) } else { px(12.) + edges(window).bottom })
             .mt(px(10.))
             .p(px(9.))
             .when(!can_write, |el| el.opacity(0.55))
@@ -69,6 +70,9 @@ impl Root {
             .when(!cfg!(target_os = "android"), |el| el.child(pick("folders", "folder", "Send a folder", true)))
             .child(div().flex_1().min_w_0().px(px(8.)).child(self.composer.clone()))
             .child(send);
+        let (inside, below) = if panels { (Some(composer), None) } else { (None, Some(composer)) };
+        let entries = div().relative().flex_1().min_h_0().child(entries).children(hint);
+        let talk = div().flex().flex_col().child(entries).children(inside);
         div()
             .id("talk")
             .relative()
@@ -89,9 +93,9 @@ impl Root {
                     .child(cloth(cx))
                     .child(self.head(place, faces, window, cx))
                     .children(self.call_strip(place, window, cx))
-                    .child(self.beside_screens(place, div().relative().child(entries).children(hint), window, cx)),
+                    .child(self.beside_screens(place, talk, window, cx)),
             )
-            .child(composer)
+            .children(below)
     }
 
     fn head(
