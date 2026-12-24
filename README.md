@@ -30,6 +30,15 @@ their own, noise stays out of your voice, and you can hear yourself before you c
 A group has a **voice room**: walk in when you like, leave when you like. Nobody's device rings, and the group sees who is
 in it.
 
+## Made for playing together
+
+On Windows, Tincan stays out of the way of a game:
+
+- **Push to talk, mute and hear nobody** with any key or mouse button, inside the game.
+- **Who is talking** shows in a corner of games that run borderless. Clicks go through it.
+- **Close the window and stay reachable.** Tincan waits by the clock, rings when a friend calls, and can start with the
+  computer.
+
 ## Nobody misses anything
 
 - **Friends and groups stay beside the chat**, with whoever wrote last on top. `Ctrl+K` finds anyone.
@@ -70,6 +79,7 @@ What changed is in the [releases](https://github.com/SpreadSheets600/Tincan/rele
 - A paused file goes on as long as both have Tincan open. Closing it starts the file over.
 - Android shows screens and plays their sound, but does not share its own.
 - On Wayland, the system chooses what can be shared.
+- Keys do not reach Tincan from a game that runs as administrator, unless Tincan does too.
 
 ## Build it
 

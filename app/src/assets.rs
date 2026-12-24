@@ -25,6 +25,7 @@ icons![
     "folder-open",
     "frown",
     "heart",
+    "headphone-off",
     "headphones",
     "heart-handshake",
     "info",

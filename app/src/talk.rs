@@ -21,7 +21,28 @@ const REACTIONS: [(Reaction, &str, &str); 6] = [
     (Reaction::Sad, "frown", "Sad"),
 ];
 
+#[derive(Clone, PartialEq)]
+pub struct Voice {
+    pub id: EndpointId,
+    pub name: String,
+    pub muted: bool,
+    pub speaking: bool,
+}
+
 impl Root {
+    pub fn voices(&self, place: Place) -> Vec<Voice> {
+        let joined = self.people.on_call == Some(place);
+        let there = self.people.calls.get(&place).into_iter().flatten().copied();
+        let everyone = self.me.filter(|_| joined).into_iter().chain(there);
+        let voice = |id| {
+            let mine = self.me == Some(id);
+            let muted = if mine { self.muted || self.deaf } else { self.people.muted.contains(&id) };
+            let name = if mine { "You".into() } else { self.people.face(id).name };
+            Voice { id, name, muted, speaking: self.people.speaking.contains(&id) && !muted }
+        };
+        everyone.map(voice).collect()
+    }
+
     pub fn talk_page(&mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = palette(cx);
         let faces = self.people.others(place);
@@ -302,11 +323,7 @@ impl Root {
             return None;
         }
         let colors = palette(cx);
-        let there = self.people.calls.get(&place).into_iter().flatten().copied();
-        let people = self.me.filter(|_| joined).into_iter().chain(there).map(|id| {
-            let muted = if self.me == Some(id) { self.muted } else { self.people.muted.contains(&id) };
-            let speaking = self.people.speaking.contains(&id) && !muted;
-            let name = if self.me == Some(id) { "You".into() } else { self.people.face(id).name };
+        let people = self.voices(place).into_iter().map(|Voice { id, name, muted, speaking }| {
             let label = match (muted, speaking) {
                 (true, _) => format!("{name}, muted"),
                 (_, true) => format!("{name}, speaking"),
@@ -393,6 +410,7 @@ impl Root {
             .flex_none()
             .gap(px(6.))
             .child(self.mute_button(cx))
+            .child(self.deafen_button(cx))
             .when(!cfg!(target_os = "android"), |el| el.child(share))
             .when(sharing, |el| el.child(stop))
             .child(sound)
