@@ -64,7 +64,7 @@ Your loudspeaker plays Chidi. Your microphone hears that, and Chidi would hear t
 | Line | Voice | Film sound |
 | --- | --- | --- |
 | Straight and clear | 64 kbit/s | 160 kbit/s |
-| Through a relay | 32 kbit/s | 64 kbit/s |
+| Through a public relay | 32 kbit/s | 64 kbit/s |
 | Weak | 24 kbit/s | 48 kbit/s |
 
 In a group, each listener gets the grade that fits their line. You speak once, and it is squeezed three times. That is cheap, and one person with bad Wi-Fi does not make it worse for everybody.
