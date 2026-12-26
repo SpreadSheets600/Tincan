@@ -29,7 +29,7 @@ You -> Chidi: From here on, straight
 
 The relay is needed for the introduction only. Relays are run by n0, who make the library [iroh](https://github.com/n0-computer/iroh) that does all of this for Tincan. They see two addresses and sealed packets.
 
-There is one in Asia, one in Europe and two in North America. Tincan opens a line to each three times, keeps the one that answers quickest, and looks again every five minutes. Your friend reaches you through the relay nearest to you, and you reach them through theirs.
+There is one in Asia, one in Europe and two in North America. Tincan opens a line to each three times, and stays with the one that answers quickest. It chooses again only when that one is out of reach for half a minute. Your friend reaches you through the relay nearest to you, and you reach them through theirs.
 
 ## Three ways to arrive
 

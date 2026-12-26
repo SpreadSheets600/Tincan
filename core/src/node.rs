@@ -39,7 +39,7 @@ const PUNCH: Duration = Duration::from_secs(5);
 const RELAY_WITHIN: Duration = Duration::from_secs(8);
 const RELAY_ANSWERS: Duration = Duration::from_secs(3);
 const RELAY_TRIES: usize = 3;
-const RELAY_AGAIN: Duration = Duration::from_secs(5 * 60);
+const RELAY_GONE: Duration = Duration::from_secs(30);
 const RELAY_SOON: Duration = Duration::from_secs(10);
 const HERE: &[u8] = b"tincan/here";
 const SILENCE: Duration = Duration::from_secs(15);
@@ -335,23 +335,23 @@ pub fn relay(text: &str) -> Result<RelayUrl> {
 
 async fn stay_near(endpoint: Endpoint) {
     let public = RelayMode::Default.relay_map();
-    let mut home = None;
     loop {
         let seen = join_all(public.urls::<Vec<_>>().into_iter().map(distance)).await;
-        let found = nearest(seen.into_iter().flatten().collect(), home.as_ref());
-        let again = if found.is_some() { RELAY_AGAIN } else { RELAY_SOON };
-        if found.is_some() && found != home {
-            let relays = public.relays::<Vec<_>>().into_iter();
-            let (near, far): (Vec<_>, Vec<_>) = relays.partition(|relay| Some(&relay.url) == found.as_ref());
-            for relay in near {
-                endpoint.insert_relay(relay.url.clone(), relay).await;
-            }
-            for relay in far {
-                endpoint.remove_relay(&relay.url).await;
-            }
-            home = found;
+        let Some((nearest, _)) = seen.into_iter().flatten().min_by_key(|(_, took)| *took) else {
+            sleep(RELAY_SOON).await;
+            continue;
+        };
+        let relays = public.relays::<Vec<_>>().into_iter();
+        let (near, far): (Vec<_>, Vec<_>) = relays.partition(|relay| relay.url == nearest);
+        for relay in near {
+            endpoint.insert_relay(relay.url.clone(), relay).await;
         }
-        sleep(again).await;
+        for relay in far {
+            endpoint.remove_relay(&relay.url).await;
+        }
+        while timeout(RELAY_GONE, endpoint.online()).await.is_ok() {
+            sleep(RELAY_GONE).await;
+        }
     }
 }
 
@@ -366,11 +366,6 @@ async fn distance(relay: RelayUrl) -> Option<(RelayUrl, Duration)> {
         }
     }
     Some((relay, quickest?))
-}
-
-fn nearest(seen: Vec<(RelayUrl, Duration)>, home: Option<&RelayUrl>) -> Option<RelayUrl> {
-    let felt = |(relay, delay): &(RelayUrl, Duration)| if Some(relay) == home { *delay * 2 / 3 } else { *delay };
-    seen.into_iter().min_by_key(felt).map(|(relay, _)| relay)
 }
 
 pub async fn meeting_point(endpoint: &Endpoint, with: EndpointId) -> Option<RelayUrl> {
@@ -518,20 +513,6 @@ mod tests {
         assert!(!tally.is_weak(40));
         tally.loss = LOSING;
         assert!(tally.is_weak(40));
-    }
-
-    #[test]
-    fn the_nearest_relay_is_kept_until_another_is_much_nearer() {
-        let [asia, europe]: [RelayUrl; 2] =
-            ["https://asia.example.org", "https://europe.example.org"].map(|url| url.parse().unwrap());
-        let choose = |to_asia, to_europe, home| {
-            let seen = [(&asia, to_asia), (&europe, to_europe)];
-            nearest(seen.map(|(relay, ms)| (relay.clone(), Duration::from_millis(ms))).to_vec(), home)
-        };
-        assert_eq!(choose(75, 160, None).as_ref(), Some(&asia));
-        assert_eq!(choose(75, 160, Some(&europe)).as_ref(), Some(&asia));
-        assert_eq!(choose(90, 100, Some(&europe)).as_ref(), Some(&europe));
-        assert_eq!(nearest(Vec::new(), Some(&asia)), None);
     }
 
     #[tokio::test]
