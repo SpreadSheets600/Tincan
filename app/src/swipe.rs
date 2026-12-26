@@ -17,13 +17,21 @@ pub struct Swipe {
     held: Option<Point<Pixels>>,
     by: f32,
     moved: bool,
+    times: u64,
     ended: Option<Instant>,
     letting_go: Task<()>,
 }
 
 impl Swipe {
-    fn new(mark: u64, held: Option<Point<Pixels>>) -> Self {
-        Self { mark, held, by: 0., moved: false, ended: None, letting_go: Task::ready(()) }
+    fn new(before: Option<&Self>, mark: u64, held: Option<Point<Pixels>>) -> Self {
+        let times = before.filter(|before| before.mark == mark).map_or(0, |before| before.times);
+        Self { mark, held, by: 0., moved: false, times, ended: None, letting_go: Task::ready(()) }
+    }
+
+    fn drag(&mut self, by: f32) {
+        self.times += u64::from(!self.moved);
+        self.moved = true;
+        self.by = by.clamp(0., FARTHEST);
     }
 }
 
@@ -33,7 +41,7 @@ impl Root {
     }
 
     fn hold(&mut self, mark: u64, at: Point<Pixels>) {
-        self.swipe = Some(Swipe::new(mark, Some(at)));
+        self.swipe = Some(Swipe::new(self.swipe.as_ref(), mark, Some(at)));
     }
 
     pub fn drag_message(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -44,8 +52,7 @@ impl Root {
         }
         let (along, aside) = (f32::from(event.position.x - from.x), f32::from(event.position.y - from.y).abs());
         if swipe.moved || (along > BEGINS && along > aside) {
-            swipe.moved = true;
-            swipe.by = along.clamp(0., FARTHEST);
+            swipe.drag(along);
             cx.notify();
         }
     }
@@ -62,11 +69,10 @@ impl Root {
             return;
         }
         if !going {
-            self.swipe = Some(Swipe::new(mark, None));
+            self.swipe = Some(Swipe::new(self.swipe.as_ref(), mark, None));
         }
         let Some(swipe) = &mut self.swipe else { return };
-        swipe.moved = true;
-        swipe.by = (swipe.by + along).clamp(0., FARTHEST);
+        swipe.drag(swipe.by + along);
         swipe.letting_go = cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(STILL).await;
             this.update_in(cx, |root, window, cx| root.let_go(window, cx)).ok();
@@ -87,8 +93,7 @@ impl Root {
     }
 
     pub fn swiping(&self, place: Place, what: &What, row: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        let What::Text(said, _) = what else { return row };
-        let mark = said.mark;
+        let Some(mark) = what.mark() else { return row };
         if !self.can_write(place) {
             return row;
         }
@@ -100,8 +105,8 @@ impl Root {
     }
 
     pub fn swiped(&self, what: &What, content: Div, cx: &App) -> AnyElement {
-        let swipe = self.swipe.as_ref().filter(|swipe| matches!(what, What::Text(said, _) if said.mark == swipe.mark));
-        let Some(swipe) = swipe.filter(|swipe| swipe.moved) else { return content.into_any_element() };
+        let swipe = self.swipe.as_ref().filter(|swipe| what.mark() == Some(swipe.mark));
+        let Some(swipe) = swipe.filter(|swipe| swipe.times > 0) else { return content.into_any_element() };
         let colors = palette(cx);
         let ready = swipe.by >= FAR;
         let (ground, ink) = if ready { (colors.thread, colors.on_thread) } else { (colors.paper, colors.ink) };
@@ -122,7 +127,7 @@ impl Root {
         content
             .relative()
             .with_spring(
-                ("swipe", swipe.mark),
+                ("swipe", swipe.mark.wrapping_add(swipe.times)),
                 SpringAnimation::new(lively()).to(swipe.by).from(0.),
                 move |el, by: f32| el.left(px(by)).child(sign(by)),
             )
