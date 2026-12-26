@@ -4,7 +4,7 @@ use crate::{
     wire::{self, ALPN, BEFORE, Message, OLDEST},
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use futures::StreamExt;
+use futures::{StreamExt, future::join_all};
 use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl, SecretKey, TransportAddr, Watcher,
     address_lookup::{AddressLookup, EndpointData, EndpointInfo, Error as LookupError, Item as Found},
@@ -23,15 +23,24 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
-use tokio::{sync::mpsc, task::JoinSet, time::timeout};
+use tokio::{
+    net::TcpStream,
+    sync::mpsc,
+    task::JoinSet,
+    time::{sleep, timeout},
+};
 
 const NOTHING_IN_COMMON: &str = "error 120";
 const PHONE: bool = cfg!(target_os = "android");
 const PATIENCE: Duration = Duration::from_secs(20);
 const PUNCH: Duration = Duration::from_secs(5);
 const RELAY_WITHIN: Duration = Duration::from_secs(8);
+const RELAY_ANSWERS: Duration = Duration::from_secs(3);
+const RELAY_TRIES: usize = 3;
+const RELAY_AGAIN: Duration = Duration::from_secs(5 * 60);
+const RELAY_SOON: Duration = Duration::from_secs(10);
 const HERE: &[u8] = b"tincan/here";
 const SILENCE: Duration = Duration::from_secs(15);
 const WINDOW: u32 = 16 * 1024 * 1024;
@@ -185,6 +194,9 @@ impl Net {
         let mut tasks = JoinSet::new();
         tasks.spawn(watch(endpoint.clone(), heard.clone()));
         tasks.spawn(listen(endpoint.clone(), saved.name.clone(), welcome, heard.clone()));
+        if saved.online {
+            tasks.spawn(stay_near(endpoint.clone()));
+        }
         match MdnsAddressLookup::builder().advertise(!saved.hidden).service_name("tincan").build(endpoint.id()) {
             Ok(mdns) => {
                 endpoint.address_lookup()?.add(Shout {
@@ -319,6 +331,46 @@ pub fn relay(text: &str) -> Result<RelayUrl> {
     let whole = if text.contains("://") { text.to_owned() } else { format!("https://{text}") };
     let relay = whole.parse().ok().filter(is_fit);
     relay.context("This is not the address of a relay. It looks like https://relay.example.org.")
+}
+
+async fn stay_near(endpoint: Endpoint) {
+    let public = RelayMode::Default.relay_map();
+    let mut home = None;
+    loop {
+        let seen = join_all(public.urls::<Vec<_>>().into_iter().map(distance)).await;
+        let found = nearest(seen.into_iter().flatten().collect(), home.as_ref());
+        let again = if found.is_some() { RELAY_AGAIN } else { RELAY_SOON };
+        if found.is_some() && found != home {
+            let relays = public.relays::<Vec<_>>().into_iter();
+            let (near, far): (Vec<_>, Vec<_>) = relays.partition(|relay| Some(&relay.url) == found.as_ref());
+            for relay in near {
+                endpoint.insert_relay(relay.url.clone(), relay).await;
+            }
+            for relay in far {
+                endpoint.remove_relay(&relay.url).await;
+            }
+            home = found;
+        }
+        sleep(again).await;
+    }
+}
+
+async fn distance(relay: RelayUrl) -> Option<(RelayUrl, Duration)> {
+    let host = relay.host_str()?.trim_end_matches('.').to_owned();
+    let mut quickest: Option<Duration> = None;
+    for _ in 0..RELAY_TRIES {
+        let start = Instant::now();
+        if let Ok(Ok(_)) = timeout(RELAY_ANSWERS, TcpStream::connect((host.as_str(), 443))).await {
+            let took = start.elapsed();
+            quickest = Some(quickest.map_or(took, |quickest| quickest.min(took)));
+        }
+    }
+    Some((relay, quickest?))
+}
+
+fn nearest(seen: Vec<(RelayUrl, Duration)>, home: Option<&RelayUrl>) -> Option<RelayUrl> {
+    let felt = |(relay, delay): &(RelayUrl, Duration)| if Some(relay) == home { *delay * 2 / 3 } else { *delay };
+    seen.into_iter().min_by_key(felt).map(|(relay, _)| relay)
 }
 
 pub async fn meeting_point(endpoint: &Endpoint, with: EndpointId) -> Option<RelayUrl> {
@@ -466,6 +518,20 @@ mod tests {
         assert!(!tally.is_weak(40));
         tally.loss = LOSING;
         assert!(tally.is_weak(40));
+    }
+
+    #[test]
+    fn the_nearest_relay_is_kept_until_another_is_much_nearer() {
+        let [asia, europe]: [RelayUrl; 2] =
+            ["https://asia.example.org", "https://europe.example.org"].map(|url| url.parse().unwrap());
+        let choose = |to_asia, to_europe, home| {
+            let seen = [(&asia, to_asia), (&europe, to_europe)];
+            nearest(seen.map(|(relay, ms)| (relay.clone(), Duration::from_millis(ms))).to_vec(), home)
+        };
+        assert_eq!(choose(75, 160, None).as_ref(), Some(&asia));
+        assert_eq!(choose(75, 160, Some(&europe)).as_ref(), Some(&asia));
+        assert_eq!(choose(90, 100, Some(&europe)).as_ref(), Some(&europe));
+        assert_eq!(nearest(Vec::new(), Some(&asia)), None);
     }
 
     #[tokio::test]
