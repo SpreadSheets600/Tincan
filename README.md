@@ -80,8 +80,8 @@ On Windows, Tincan stays out of the way of a game:
 - **Say how you are:** online, away, or busy, so that nothing pops up. Give a friend a nickname only you see.
 - **Online is not connected.** You see who is there. The thread between you appears when you press **Connect**, and is
   cut when you press **Disconnect**.
-- **Reply, react, change or delete** a message, also in groups. Swipe one to the right to reply, with a finger, a
-  touchpad or the mouse. Files, pictures, voice messages and stickers can be answered too, and a click on what was
+- **Reply, react, change or delete** a message, also in groups. Swipe one towards the middle to reply, with a
+  finger, a touchpad or the mouse. Files, pictures, voice messages and stickers can be answered too, and a click on what was
   answered takes you there. Pictures are shown in the chat, links open with a click, and `Shift+Enter` starts a new line.
 - **Hear it.** A short sound when a message leaves or arrives, and when someone joins or leaves your call. Each has
   a switch of its own.

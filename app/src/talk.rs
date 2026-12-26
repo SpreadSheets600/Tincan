@@ -674,7 +674,7 @@ impl Root {
                     cx,
                 ),
             );
-        let row = self.swiping(place, &entry.what, row, cx);
+        let row = self.swiping(place, &entry.what, mine, row, cx);
         let row = match ix + 1 == talk.entries.len() {
             true => arriving(("arriving", entry.at), row).into_any_element(),
             false => row.into_any_element(),
