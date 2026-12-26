@@ -1,5 +1,6 @@
 use crate::app::{Draft, Root};
 use crate::clock;
+use crate::glide::BELOW;
 use crate::linen::{cloth, medal, patch, placed, seam, sewing};
 use crate::links::{linked, links, open_link};
 use crate::pane::kept;
@@ -77,7 +78,7 @@ impl Root {
             .children(self.drafting(place, cx))
             .children(self.attachments(cx))
             .child(self.writing(place, can_write, cx))
-            .when(!panels, |el| el.flex_1().max_w(COLUMN));
+            .when(!panels, |el| el.flex_1().min_w_0().max_w(COLUMN));
         let centred = |composer: Div| div().flex().flex_none().justify_center().child(composer);
         let (inside, below) = match (panels, paned) {
             (true, _) => (Some(composer), None),
@@ -151,11 +152,14 @@ impl Root {
         }
         let talk = self.people.talk(place);
         let (state, quiet) = (talk.list.clone(), talk.entries.is_empty());
+        self.glide(&state, window);
+        let down = self.down(place, &state, cx);
+        let gliding = div().absolute().inset_0().on_scroll(cx.listener(|root, event, _, cx| root.wheel(event, cx)));
         let root = cx.entity();
         let entries = list(state, move |ix, window, cx| root.update(cx, |root, cx| root.entry(place, ix, window, cx)))
             .size_full()
             .px(px(if compact(window) || self.is_watching(place) { 14. } else { 28. }))
-            .pb(px(8.));
+            .pb(BELOW);
         let hint = quiet.then(|| {
             let hint = match (self.can_write(place), cfg!(target_os = "android")) {
                 (false, _) => "Connect first. Then you can write, call and send files.",
@@ -176,6 +180,8 @@ impl Root {
             .on_mouse_up_out(MouseButton::Left, cx.listener(|root, _, window, cx| root.let_go(window, cx)))
             .child(entries)
             .children(hint)
+            .child(gliding)
+            .child(down)
             .into_any_element()
     }
 
@@ -494,6 +500,7 @@ impl Root {
     fn entry(&mut self, place: Place, ix: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = palette(cx);
         let picture = self.picture(place, ix, cx);
+        let peeks = self.peeks(place, ix);
         if ix == 0 && std::mem::take(&mut self.people.talk(place).more) {
             self.handle.tell(Command::Back(place, None));
         }
@@ -607,6 +614,7 @@ impl Root {
                         root.put_away(cx);
                         root.picked = opens.then_some(mark);
                     }));
+                let peeks: Vec<_> = peeks.into_iter().map(|shown| self.peek_card(mark, shown, cx)).collect();
                 let folding = self.folding.as_ref().is_some_and(|(folding, _)| *folding == mark);
                 let bubble = div()
                     .relative()
@@ -620,6 +628,7 @@ impl Root {
                     .gap(px(4.))
                     .map(|el| if mine { el.items_end() } else { el.items_start() })
                     .child(bubble)
+                    .children(peeks)
                     .children(self.reactions(place, said, cx))
                     .into_any_element()
             }

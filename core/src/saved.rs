@@ -193,7 +193,7 @@ pub struct Saved {
     pub smooth: bool,
     pub pace: Option<u32>,
     pub unpublished: bool,
-    pub renews: bool,
+    pub asks_first: bool,
     pub phones: HashSet<EndpointId>,
     pub ours: Vec<RelayUrl>,
     pub relay: Option<RelayUrl>,
@@ -205,6 +205,7 @@ pub struct Saved {
     pub tucked: bool,
     pub quiet: HashSet<Place>,
     pub rushes: bool,
+    pub plain_links: bool,
 }
 
 impl Saved {

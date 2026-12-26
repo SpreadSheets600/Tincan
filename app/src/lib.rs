@@ -7,6 +7,7 @@ mod clock;
 mod cord;
 mod crop;
 mod gaze;
+mod glide;
 mod hunt;
 mod input;
 #[cfg(target_os = "linux")]
@@ -22,6 +23,7 @@ mod over;
 mod pane;
 #[cfg(windows)]
 mod pc;
+mod peek;
 mod people;
 #[cfg(target_os = "linux")]
 mod perch;

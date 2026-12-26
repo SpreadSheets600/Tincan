@@ -28,7 +28,7 @@ const MISSED: u64 = 15_000;
 const SETTLES: Duration = Duration::from_millis(1200);
 const LATEST: &str = "https://github.com/SpreadSheets600/Tincan/releases/latest";
 const NOTES: &str = "https://github.com/SpreadSheets600/Tincan/releases/tag/v";
-pub const RENEWS: bool = CAN_UPDATE && cfg!(not(target_os = "android"));
+pub const RENEWS: bool = CAN_UPDATE && cfg!(not(any(target_os = "android", debug_assertions)));
 pub const UPDATES: &str = if CAN_UPDATE { "Update" } else { "Get it" };
 pub const STARTS: &str = if cfg!(target_os = "android") {
     "Your phone asks whether to install it."
@@ -89,6 +89,8 @@ pub struct Root {
     pub swipe: Option<crate::swipe::Swipe>,
     pub draft: Draft,
     pub previews: Previews,
+    pub peeks: crate::peek::Peeks,
+    pub glide: Option<crate::glide::Glide>,
     pub gaze: Option<crate::gaze::Gaze>,
     pub attached: Vec<PathBuf>,
     pub hunt: Option<Hunt>,
@@ -211,6 +213,8 @@ impl Root {
             swipe: None,
             draft: Draft::New,
             previews: Previews::default(),
+            peeks: crate::peek::Peeks::default(),
+            glide: None,
             gaze: None,
             attached: Vec::new(),
             hunt: None,
@@ -268,6 +272,7 @@ impl Root {
                     root.tell_typing(cx);
                 }
                 FieldEvent::Steered(by) => root.steer_mention(*by, cx),
+                FieldEvent::Recalled => root.edit_last(window, cx),
                 FieldEvent::Pasted(item) => root.paste(item, cx),
             }),
             cx.subscribe_in(&self.find_field, window, |root: &mut Self, field, event, window, cx| {
@@ -508,6 +513,8 @@ impl Root {
                     self.jump(*place, mark);
                 }
             }
+            Event::Peeked(link, Some(peek)) => return self.peeked(link.clone(), peek.clone(), cx),
+            Event::Peeked(..) => return,
             Event::Newer(newer) => self.hear_of_newer(newer, cx),
             Event::Update(update) => self.follow_update(update, cx),
             Event::Problem(text) => self.say(text.clone(), cx),
@@ -632,7 +639,7 @@ impl Root {
     pub fn renew(&mut self, cx: &mut Context<Self>) {
         if let Some(version) = self.newer.clone()
             && RENEWS
-            && self.people.saved.renews
+            && !self.people.saved.asks_first
             && self.coming.is_none()
         {
             self.unasked = true;
@@ -701,6 +708,8 @@ impl Root {
             self.drop_tape();
             self.look_away(cx);
             self.previews.clear(cx);
+            self.peeks.tidy(cx);
+            self.glide = None;
         }
         if !self.find_field.read(cx).text().is_empty() {
             self.find_field.update(cx, |field, cx| field.set_text("", window, cx));
@@ -788,6 +797,21 @@ impl Root {
         self.put_away(cx);
         window.focus(&self.composer.focus_handle(cx), cx);
         cx.notify();
+    }
+
+    fn edit_last(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.page.filter(|place| self.can_write(*place)) else { return };
+        if self.draft != Draft::New || !self.attached.is_empty() {
+            return;
+        }
+        let me = self.me;
+        let last = self.people.talk(place).entries.iter().rev().find_map(|entry| match &entry.what {
+            crate::people::What::Text(said, _) if me == Some(said.from) => Some(said.mark),
+            _ => None,
+        });
+        if let Some(mark) = last {
+            self.start_draft(Draft::Edit(mark), window, cx);
+        }
     }
 
     pub fn drop_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
