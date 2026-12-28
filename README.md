@@ -89,7 +89,7 @@ On Windows, Tincan stays out of the way of a game:
   a switch of its own.
 - **Emojis and stickers** are next to the field. Any picture or GIF can be a sticker, and you can keep the ones you get.
 - **Say it instead.** A voice message takes one press, up to five minutes.
-- **GIFs move** right in the chat.
+- **GIFs move** right in the chat. The **GIF** button searches [KLIPY](https://klipy.com) for one, and a click sends it.
 - **Look closer.** Click a picture to see it in full, scroll or double-click to come closer, and drag it around. From
   there it also opens its folder.
 - **Find what was said.** `Ctrl+F` searches the whole chat and takes you to the message.

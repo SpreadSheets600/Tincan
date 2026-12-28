@@ -6,7 +6,7 @@ use std::{
 };
 use tincan_core::{
     EndpointId, Event, Flow, Group, Link, Mood, Nearby, Place, Profile, Reach as Online, Said, Saved, Shown, Signal,
-    Standing, Transfer, TransferKey, Way,
+    Standing, Transfer, TransferKey, Way, gist,
 };
 
 const MOMENT: u64 = 3000;
@@ -385,7 +385,7 @@ impl People {
         }
         let talk = self.talks.get(&place).filter(|talk| talk.unread > 0)?;
         talk.entries.iter().rev().find_map(|entry| match &entry.what {
-            What::Text(said, text) if self.me != Some(said.from) => Some(text.to_string()),
+            What::Text(said, text) if self.me != Some(said.from) => Some(gist(text).to_owned()),
             What::File(key) => {
                 let transfer = self.moving.get(key).map(|moving| &moving.transfer).filter(|transfer| !transfer.mine)?;
                 let sent = match transfer.voice() {

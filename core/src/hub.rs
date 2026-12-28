@@ -5,6 +5,7 @@ use crate::{
     desk::{self, Ask, Note, Whom, is_password, is_username},
     disk::Disk,
     files::{self, End, Intake, Item, Mark, Taken},
+    gifs::{self, Gif},
     link::Link,
     newer,
     node::{self, Heard, Meeting, Net, Opened, Road, Signal, Welcome},
@@ -210,6 +211,7 @@ pub enum Command {
     Rush(bool),
     PlainLinks(bool),
     Peek(String),
+    Gifs(String),
     Volume(EndpointId, Kind, f32),
     Devices,
     Sound(Choice),
@@ -275,6 +277,7 @@ pub enum Event {
     Screen(EndpointId, Option<View>),
     Drawn(EndpointId),
     Peeked(String, Option<Arc<Peek>>),
+    Gifs(String, Option<Vec<Gif>>),
     Newer(Result<Option<String>, String>),
     Update(Update),
     Problem(String),
@@ -642,6 +645,17 @@ impl Hub {
                 log::debug!("nothing to show of a link: {error:#}");
             }
             events.unbounded_send(Event::Peeked(link, peek.ok().map(Arc::new))).ok();
+        });
+    }
+
+    fn find_gifs(&self, words: String) {
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            let found = gifs::find(&words).await;
+            if let Err(error) = &found {
+                log::info!("no GIFs were found: {error:#}");
+            }
+            events.unbounded_send(Event::Gifs(words, found.ok())).ok();
         });
     }
 
@@ -1387,6 +1401,7 @@ impl Hub {
                 self.keep_and_tell();
             }
             Command::Peek(link) => self.peek(link),
+            Command::Gifs(words) => self.find_gifs(words),
             Command::Hush(hushed) => {
                 self.saved.hushed = hushed;
                 self.keep_and_tell();

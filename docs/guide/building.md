@@ -16,6 +16,8 @@ cargo run --release -p tincan
 
 The first time takes a while, because all 900 crates are built. If you set `TINCAN_HOME` to an empty folder, you get a second Tincan with its own key, beside the one you use.
 
+The search for GIFs needs a key of [KLIPY](https://partner.klipy.com), given as `TINCAN_KLIPY` while it is built. Without one everything else works, and there is no **GIF** button.
+
 ## What is checked
 
 ```flow

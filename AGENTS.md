@@ -43,6 +43,7 @@ Files, chat, calls and screens, straight from one computer to another. Rust and 
 | `core/src/graphics/watch.rs` | Watching a screen on the graphics card, on Windows |
 | `core/src/vaapi.rs` | Encoding on the graphics card, on Linux |
 | `core/src/peek.rs` | What a link leads to: its title and picture, from public websites only |
+| `core/src/gifs.rs` | Finding GIFs at KLIPY, with the key a build is given in `TINCAN_KLIPY`, and telling a link to one from other text |
 | `core/src/newer.rs` | Whether GitHub has a newer version, getting it, checking its seal and putting it in place |
 | `core/src/saved.rs` | Name, key, friends, groups and settings on disk |
 | `core/examples/peer.rs` | Someone who agrees to everything, for the screenshots |
@@ -51,6 +52,7 @@ Files, chat, calls and screens, straight from one computer to another. Rust and 
 | `app/src/swipe.rs` | Swiping a message to reply |
 | `app/src/pane.rs` | Parts of the window that are drawn only when they change |
 | `app/src/smile.rs` | Choosing an emoji. `app/assets/emoji.txt` has them all, with their names in Unicode |
+| `app/src/gifs.rs` | Searching for a GIF and sending it. It travels as a message that is only its link |
 | `app/src/sticker.rs` | Keeping stickers, and sending and showing them. They travel as files with a name from `core/src/sticker.rs` |
 | `app/src/writing.rs`, `input.rs` | Writing, pasting and recording a message, and every field for text |
 | `app/src/hunt.rs`, `links.rs` | Searching a chat, and links in messages |

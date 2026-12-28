@@ -5,7 +5,6 @@ use crate::photo;
 use crate::theme::palette;
 use crate::ui::*;
 use gpui::{prelude::*, *};
-use image::Frame;
 use std::{collections::HashMap, sync::Arc};
 use tincan_core::{Command, Look, Peek, Place};
 
@@ -19,7 +18,7 @@ const TALLEST: f32 = 300.;
 pub struct Shown {
     link: SharedString,
     peek: Arc<Peek>,
-    picture: Option<Arc<RenderImage>>,
+    pub picture: Option<Arc<RenderImage>>,
 }
 
 #[derive(Default)]
@@ -65,11 +64,11 @@ impl Root {
     pub fn peeked(&mut self, link: String, peek: Arc<Peek>, cx: &mut Context<Self>) {
         let seen = peek.clone();
         let made = cx.background_spawn(async move {
-            let picture = photo::read(seen.picture.as_deref()?);
+            let picture = photo::frames(seen.picture.as_deref()?);
             picture.inspect_err(|error| log::info!("the picture of a link is not shown: {error:#}")).ok()
         });
         cx.spawn(async move |this, cx| {
-            let picture = made.await.map(|picture| Arc::new(RenderImage::new(vec![Frame::new(picture)])));
+            let picture = made.await.map(|frames| Arc::new(RenderImage::new(frames)));
             this.update(cx, |root, cx| {
                 if picture.is_none() && peek.title.is_empty() {
                     return;
@@ -95,7 +94,13 @@ impl Root {
         let wide = WIDE - 2. * EDGE;
         let is_small = peek.look == Look::Small;
         let framed = |picture: Arc<RenderImage>, fit| {
-            img(ImageSource::Render(picture)).object_fit(fit).rounded(px(8.)).absolute().inset_0().size_full()
+            img(ImageSource::Render(picture))
+                .id("picture")
+                .object_fit(fit)
+                .rounded(px(8.))
+                .absolute()
+                .inset_0()
+                .size_full()
         };
         let (beside, below) = match picture {
             Some(picture) if is_small => {

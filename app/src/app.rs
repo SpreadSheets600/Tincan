@@ -21,7 +21,7 @@ use std::{
 };
 use tincan_core::{
     Account, CAN_UPDATE, Command, Cue, EndpointId, Event, Flow, Handle, Link, Mood, Place, Reach, Standing,
-    TransferKey, Update, What,
+    TransferKey, Update, What, gist,
 };
 
 const MISSED: u64 = 15_000;
@@ -366,8 +366,8 @@ impl Root {
                         true => format!("{} mentioned you", self.people.face(said.from).name),
                         false => self.people.face(said.from).name,
                     };
-                    self.alert(format!("text-{}", said.from), name.clone(), &said.text, cx);
-                    self.pop(said.place, said.from, name, &said.text, cx);
+                    self.alert(format!("text-{}", said.from), name.clone(), gist(&said.text), cx);
+                    self.pop(said.place, said.from, name, gist(&said.text), cx);
                 }
                 let ids = match mine {
                     true => self.people.others(said.place).into_iter().map(|face| face.id).collect(),
@@ -520,8 +520,12 @@ impl Root {
                     self.jump(*place, mark);
                 }
             }
+            Event::Peeked(link, Some(peek)) if self.is_in_tray(link) => {
+                return self.lay_in_tray(link.clone(), peek.clone(), cx);
+            }
             Event::Peeked(link, Some(peek)) => return self.peeked(link.clone(), peek.clone(), cx),
             Event::Peeked(..) => return,
+            Event::Gifs(words, found) => return self.found_gifs(words, found.as_deref(), cx),
             Event::Newer(newer) => self.hear_of_newer(newer, cx),
             Event::Update(update) => self.follow_update(update, cx),
             Event::Problem(text) => self.say(text.clone(), cx),

@@ -1,5 +1,6 @@
 use crate::app::{Draft, Root};
 use crate::clock;
+use crate::gifs::playing;
 use crate::glide::BELOW;
 use crate::linen::{cloth, medal, patch, placed, seam, sewing};
 use crate::links::{linked, links, open_link};
@@ -12,7 +13,7 @@ use crate::theme::{paint, palette};
 use crate::ui::*;
 use gpui::{prelude::*, *};
 use std::{sync::Arc, time::Duration};
-use tincan_core::{Command, EndpointId, Flow, Place, Reaction, Said, Standing, TransferKey, may_run};
+use tincan_core::{Command, EndpointId, Flow, Place, Reaction, Said, Standing, TransferKey, is_gif, may_run};
 
 const BAR: f32 = 64.;
 const WIDEST: Pixels = px(560.);
@@ -596,12 +597,18 @@ impl Root {
                         .child(div().font_weight(FontWeight::SEMIBOLD).children(who))
                         .child(div().opacity(0.8).line_clamp(3).text_ellipsis().child(words))
                 });
+                let gif = is_gif(text).then(|| peeks.iter().find_map(|shown| shown.picture.clone())).flatten();
+                let is_moving = gif.is_some();
+                let words = match gif {
+                    Some(gif) => playing(gif),
+                    None => linked(mark, text.clone(), &self.callable(place), ink),
+                };
                 let bubble = div()
                     .id(("text", mark))
                     .relative()
                     .max_w(WIDEST)
-                    .px(px(16.))
-                    .py(px(10.))
+                    .px(px(if is_moving { 6. } else { 16. }))
+                    .py(px(if is_moving { 6. } else { 10. }))
                     .rounded(px(14.))
                     .bg(ground)
                     .border_1()
@@ -609,7 +616,7 @@ impl Root {
                     .text_color(ink)
                     .cursor_pointer()
                     .children(quote)
-                    .child(linked(mark, text.clone(), &self.callable(place), ink))
+                    .child(words)
                     .on_click(cx.listener(move |root, _, _, cx| {
                         if root.was_swiped(mark) {
                             return;
@@ -619,7 +626,8 @@ impl Root {
                         root.put_away(cx);
                         root.picked = opens.then_some(mark);
                     }));
-                let peeks: Vec<_> = peeks.into_iter().map(|shown| self.peek_card(mark, shown, cx)).collect();
+                let peeks: Vec<_> =
+                    peeks.into_iter().filter(|_| !is_moving).map(|shown| self.peek_card(mark, shown, cx)).collect();
                 let folding = self.folding.as_ref().is_some_and(|(folding, _)| *folding == mark);
                 let bubble = div()
                     .relative()
@@ -714,7 +722,8 @@ impl Root {
             let from = if transfer.mine { self.me? } else { key.peer };
             Some((from, transfer.title().into()))
         };
-        match shown.or_else(file).or_else(|| kept.map(|(from, text)| (*from, text.clone().into()))) {
+        let found = shown.or_else(file).or_else(|| kept.map(|(from, text)| (*from, text.clone().into())));
+        match found.map(|(from, text)| (from, if is_gif(&text) { "GIF".into() } else { text })) {
             Some((from, text)) if self.me == Some(from) => (Some("You".into()), text),
             Some((from, text)) => (Some(self.people.face(from).name), text),
             None => (None, "A message that is not here any more".into()),

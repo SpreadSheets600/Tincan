@@ -7,7 +7,7 @@ use crate::sheet::Close;
 use crate::theme::{night, palette};
 use crate::ui::*;
 use gpui::{prelude::*, *};
-use tincan_core::{Command, Cue, EndpointId, Place};
+use tincan_core::{Command, Cue, EndpointId, Place, gist};
 
 const SHOWN: usize = 40;
 const CHOICES: usize = 5;
@@ -271,7 +271,7 @@ impl Choice {
 fn line(entry: &Entry, goes_on: bool, people: &People) -> Div {
     let night = night();
     let (from, words) = match &entry.what {
-        What::Text(said, text) => (said.from, div().child(text.clone())),
+        What::Text(said, text) => (said.from, div().child(SharedString::from(gist(text).to_owned()))),
         What::File(key) => {
             let (from, names) = match people.moving.get(key) {
                 Some(moving) if moving.transfer.mine => {

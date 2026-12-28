@@ -51,6 +51,7 @@ impl Root {
                     .children(self.mention_list(place, cx))
                     .child(self.composer.clone()),
             )
+            .children(self.gif_button(cx))
             .child(self.emojis(cx))
             .child(send)
     }

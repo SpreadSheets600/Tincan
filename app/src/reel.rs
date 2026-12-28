@@ -3,9 +3,14 @@ use image::{
     AnimationDecoder, Delay, DynamicImage, Frame, ImageDecoder, ImageFormat, Limits, RgbaImage,
     codecs::gif::GifDecoder, imageops::FilterType,
 };
-use std::{fs::File, io::BufReader, path::Path, time::Duration};
+use std::{
+    fs::File,
+    io::{BufRead, BufReader, Seek},
+    path::Path,
+    time::Duration,
+};
 
-const SIDE: u32 = 400;
+pub const SIDE: u32 = 400;
 const LARGEST: u32 = 4096;
 const MOST_MEMORY: u64 = 128 * 1024 * 1024;
 const MOST_KEPT: usize = 64 * 1024 * 1024;
@@ -18,7 +23,11 @@ pub fn moves(path: &Path) -> bool {
 }
 
 pub fn frames(path: &Path) -> Result<Vec<Frame>> {
-    let mut decoder = GifDecoder::new(BufReader::new(File::open(path)?))?;
+    read(BufReader::new(File::open(path)?), SIDE, MOST_KEPT)
+}
+
+pub fn read(source: impl BufRead + Seek, side: u32, most: usize) -> Result<Vec<Frame>> {
+    let mut decoder = GifDecoder::new(source)?;
     let mut limits = Limits::default();
     limits.max_image_width = Some(LARGEST);
     limits.max_image_height = Some(LARGEST);
@@ -35,10 +44,10 @@ pub fn frames(path: &Path) -> Result<Vec<Frame>> {
             }
             continue;
         }
-        let picture = small(frame.into_buffer());
+        let picture = small(frame.into_buffer(), side);
         let size = picture.as_raw().len();
         kept.push((picture, lasts));
-        if kept.len() * size > MOST_KEPT {
+        if kept.len() * size > most {
             kept = thinned(kept);
             every *= 2;
         }
@@ -48,9 +57,9 @@ pub fn frames(path: &Path) -> Result<Vec<Frame>> {
     Ok(kept.into_iter().map(frame).collect())
 }
 
-fn small(picture: RgbaImage) -> RgbaImage {
-    let mut picture = match picture.width().max(picture.height()) > SIDE {
-        true => DynamicImage::from(picture).resize(SIDE, SIDE, FilterType::Triangle).into_rgba8(),
+fn small(picture: RgbaImage, side: u32) -> RgbaImage {
+    let mut picture = match picture.width().max(picture.height()) > side {
+        true => DynamicImage::from(picture).resize(side, side, FilterType::Triangle).into_rgba8(),
         false => picture,
     };
     picture.pixels_mut().for_each(|pixel| pixel.0.swap(0, 2));

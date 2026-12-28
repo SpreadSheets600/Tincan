@@ -1,14 +1,16 @@
 use crate::app::Root;
+use crate::gifs::Gifs;
 use crate::input::{FieldEvent, TextField};
 use crate::sticker::{Sticker, forget};
 use crate::theme::palette;
 use crate::ui::*;
 use gpui::{prelude::*, *};
 use std::sync::LazyLock;
+use tincan_core::has_gifs;
 
 const ACROSS: usize = 9;
 const TILE: f32 = 40.;
-const TALL: f32 = 300.;
+pub const TALL: f32 = 300.;
 const EVERYWHERE: Pixels = px(20_000.);
 
 type Emoji = (&'static str, &'static str);
@@ -31,12 +33,20 @@ enum Row {
     Emojis(Vec<Emoji>),
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Leaf {
+    Emojis,
+    Stickers,
+    Gifs,
+}
+
 pub struct Tray {
     find: Entity<TextField>,
     rows: Vec<Row>,
     scroll: UniformListScrollHandle,
-    sticks: bool,
+    leaf: Leaf,
     pub stickers: Vec<Sticker>,
+    pub gifs: Gifs,
     _found: Subscription,
 }
 
@@ -57,7 +67,7 @@ fn rows(find: &str) -> Vec<Row> {
 impl Root {
     pub fn emojis(&self, cx: &mut Context<Self>) -> Div {
         let open = icon_button("emojis", "smile", "Emojis and stickers", cx)
-            .on_click(cx.listener(|root, _, window, cx| root.open_tray(window, cx)));
+            .on_click(cx.listener(|root, _, window, cx| root.open_tray(Leaf::Emojis, window, cx)));
         div().relative().flex_none().child(open).children(self.tray.as_ref().map(|tray| {
             let behind = div()
                 .id("close-tray")
@@ -88,14 +98,11 @@ impl Root {
         let list = uniform_list("tray", rows.len(), move |shown, _, cx| {
             shown.map(|ix| root.update(cx, |root, cx| root.row_of_emojis(&rows[ix], cx))).collect()
         });
-        let page = |label: &'static str, sticks: bool| {
-            chip(label, label, tray.sticks == sticks, cx).on_click(cx.listener(move |root, _, _, cx| {
-                if let Some(tray) = &mut root.tray {
-                    tray.sticks = sticks;
-                }
-                cx.notify();
-            }))
+        let page = |label: &'static str, leaf: Leaf| {
+            chip(label, label, tray.leaf == leaf, cx)
+                .on_click(cx.listener(move |root, _, window, cx| root.turn_to(leaf, window, cx)))
         };
+        let gifs = has_gifs().then(|| page("GIFs", Leaf::Gifs));
         div()
             .occlude()
             .w(px(TILE * ACROSS as f32 + 22.))
@@ -109,10 +116,18 @@ impl Root {
             .border_color(colors.ink.opacity(0.18))
             .text_color(colors.ink)
             .shadow_lg()
-            .child(div().flex().gap(px(6.)).child(page("Emojis", false)).child(page("Stickers", true)))
-            .map(|el| match tray.sticks {
-                true => el.child(div().h(px(TALL + 48.)).child(self.stickers(&tray.stickers, cx))),
-                false => {
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .child(page("Emojis", Leaf::Emojis))
+                    .child(page("Stickers", Leaf::Stickers))
+                    .children(gifs),
+            )
+            .map(|el| match tray.leaf {
+                Leaf::Gifs => el.child(self.gifs(&tray.gifs, cx)),
+                Leaf::Stickers => el.child(div().h(px(TALL + 48.)).child(self.stickers(&tray.stickers, cx))),
+                Leaf::Emojis => {
                     let field = div().px(px(12.)).py(px(8.)).rounded(RADIUS).bg(colors.ink.opacity(0.08));
                     let list = list.track_scroll(&tray.scroll).size_full();
                     el.child(field.child(tray.find.clone()))
@@ -154,7 +169,21 @@ impl Root {
         }
     }
 
-    fn open_tray(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn turn_to(&mut self, leaf: Leaf, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tray) = &mut self.tray else { return };
+        tray.leaf = leaf;
+        match leaf {
+            Leaf::Emojis => window.focus(&tray.find.focus_handle(cx), cx),
+            Leaf::Stickers => {}
+            Leaf::Gifs => {
+                window.focus(&tray.gifs.field().focus_handle(cx), cx);
+                self.ask_for_gifs(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn open_tray(&mut self, leaf: Leaf, window: &mut Window, cx: &mut Context<Self>) {
         let find = cx.new(|cx| TextField::new("Find an emoji", cx));
         let found = cx.subscribe_in(&find, window, |root, field, event, window, cx| {
             let Some(tray) = &mut root.tray else { return };
@@ -170,15 +199,15 @@ impl Root {
             }
             cx.notify();
         });
-        window.focus(&find.focus_handle(cx), cx);
-        let scroll = UniformListScrollHandle::new();
-        self.tray = Some(Tray { find, rows: rows(""), scroll, sticks: false, stickers: Vec::new(), _found: found });
+        let (scroll, gifs) = (UniformListScrollHandle::new(), Gifs::new(window, cx));
+        self.tray = Some(Tray { find, rows: rows(""), scroll, leaf, stickers: Vec::new(), gifs, _found: found });
         self.load_stickers(cx);
-        cx.notify();
+        self.turn_to(leaf, window, cx);
     }
 
     pub fn drop_tray(&mut self, cx: &mut App) -> bool {
-        let Some(tray) = self.tray.take() else { return false };
+        let Some(mut tray) = self.tray.take() else { return false };
+        tray.gifs.forget(cx);
         forget(tray.stickers, cx);
         true
     }

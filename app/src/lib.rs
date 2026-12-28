@@ -7,6 +7,7 @@ mod clock;
 mod cord;
 mod crop;
 mod gaze;
+mod gifs;
 mod glide;
 mod hunt;
 mod input;

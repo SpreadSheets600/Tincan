@@ -17,6 +17,7 @@ use tincan_core::{LARGEST_PHOTO, TransferKey};
 const SIDE: u32 = 256;
 const PREVIEW: u32 = 720;
 const WHOLE: u32 = 4096;
+const MOST_MOVING: usize = 24 * 1024 * 1024;
 const WIDEST: u32 = 16_384;
 const MOST_MEMORY: u64 = 256 * 1024 * 1024;
 
@@ -75,7 +76,14 @@ pub fn whole(path: &Path) -> Result<Vec<Frame>> {
     }
 }
 
-pub fn read(bytes: &[u8]) -> Result<RgbaImage> {
+pub fn frames(bytes: &[u8]) -> Result<Vec<Frame>> {
+    match image::guess_format(bytes) {
+        Ok(ImageFormat::Gif) => reel::read(Cursor::new(bytes), reel::SIDE, MOST_MOVING),
+        _ => Ok(vec![Frame::new(read(bytes)?)]),
+    }
+}
+
+fn read(bytes: &[u8]) -> Result<RgbaImage> {
     decoded(ImageReader::new(Cursor::new(bytes))).map(|image| small(&image))
 }
 

@@ -57,6 +57,8 @@ jobs:
   app:
     name: App (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    env:
+      TINCAN_KLIPY: ${{ secrets.KLIPY_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -175,6 +177,7 @@ jobs:
           || '[{"name":"arm64","abi":"arm64-v8a","target":"aarch64-linux-android"}]') }}
     env:
       RUST_FONTCONFIG_DLOPEN: "on"
+      TINCAN_KLIPY: ${{ secrets.KLIPY_KEY }}
     steps:
       - uses: actions/checkout@v7
         with: { submodules: true }

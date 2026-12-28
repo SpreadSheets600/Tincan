@@ -1,6 +1,7 @@
 mod desk;
 mod disk;
 mod files;
+mod gifs;
 #[cfg(windows)]
 mod graphics;
 mod hub;
@@ -23,6 +24,7 @@ mod wire;
 
 pub use desk::{Whom, is_password, is_username};
 pub use files::may_run;
+pub use gifs::{Gif, gist, has_gifs, is_gif};
 pub use hub::{Account, Command, Event, Flow, Handle, Nearby, Place, Reach, Standing, Transfer, TransferKey, Update};
 pub use iroh::EndpointId;
 pub use link::Link;

@@ -12,6 +12,7 @@ What Tincan protects, how, and where it stops. Last reviewed on 25 December 2026
 | A relay that you or a friend runs | The same as Tincan's own | The same |
 | GitHub | Your IP address, when Tincan starts and every six hours, to ask which version is the newest, and when Tincan gets an update | Who you are: nothing else is sent, and nothing at all while you are set to be offline |
 | A website that somebody sends you a link to | Your IP address, and that the link was shown, once you see the message. Nothing with **Show what links lead to** off, or while you are set to be offline | Who you are, who sent it, and anything else in the chat |
+| KLIPY, where GIFs come from | Your IP address and what you search for, once you open the GIFs. Also which GIFs are shown to you in a chat, as with any other link | Who you are, who sent one or gets it, and anything else in the chat |
 | Someone on the same Wi-Fi | Your name, key and local address, unless **Hide on this network** is on | Anything readable |
 | Someone who only knows your username | Your name, your line and your photo | Your key, your IP address, or whether you are online, until you let them in |
 
