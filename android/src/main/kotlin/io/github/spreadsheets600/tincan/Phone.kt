@@ -35,6 +35,8 @@ object Phone {
             "record" -> return if (may(activity, Manifest.permission.RECORD_AUDIO)) "yes" else ""
             "notify" -> message.split("\n", limit = 3).let { (tag, title, body) -> notify(activity, tag, title, body) }
             "show" -> show(activity, message.split("\n"))
+            "downloads" -> return Folders.usual().path
+            "folder" -> return Folders.choose(activity)
             "file" -> openFile(activity, File(message))
             "install" -> install(activity.applicationContext, File(message))
             "open" -> openLink(activity, message)

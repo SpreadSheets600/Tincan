@@ -1,6 +1,6 @@
 use crate::people::{Face, People};
 use anyhow::{Context as _, Result, anyhow};
-use futures::channel::mpsc::UnboundedReceiver;
+use futures::channel::{mpsc::UnboundedReceiver, oneshot};
 use gpui::Application;
 use gpui_mobile::{StatusBarContentStyle, SystemChromeStyle, android::jni as mobile, packages::path_provider};
 use jni::objects::JValue;
@@ -8,10 +8,11 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use tincan_core::{Event, Handle, Saved};
+use tincan_core::{Command, Event, Handle, Saved};
 
 const PHONE: &str = "io.github.spreadsheets600.tincan.Phone";
-const DOWNLOADS: &str = "/sdcard/Download/Tincan";
+const DOWNLOADS: &str = "/sdcard/Download";
+const OLD_DOWNLOADS: &str = "/sdcard/Download/Tincan";
 
 static TOLD: Mutex<String> = Mutex::new(String::new());
 
@@ -42,10 +43,23 @@ unsafe extern "C" {
 fn open() -> Result<(PathBuf, Handle, UnboundedReceiver<Event>)> {
     let home = path_provider::support_directory().map_err(|error| anyhow!(error)).context("no folder for data")?;
     let name = ask("start", "").filter(|name| !name.is_empty()).unwrap_or("Phone".into());
-    show(&[DOWNLOADS.into()]);
-    let first = Saved { name, downloads: DOWNLOADS.into(), ..Saved::default() };
+    let moves = Saved::read(&home)?.downloads == Path::new(OLD_DOWNLOADS);
+    let first = Saved { name, downloads: downloads(), ..Saved::default() };
     let (handle, events) = Handle::start(home.clone(), first)?;
+    if moves {
+        handle.tell(Command::Downloads(downloads()));
+    }
     Ok((home, handle, events))
+}
+
+pub fn downloads() -> PathBuf {
+    ask("downloads", "").filter(|path| !path.is_empty()).unwrap_or(DOWNLOADS.into()).into()
+}
+
+pub async fn choose_folder() -> Option<PathBuf> {
+    let (done, chosen) = oneshot::channel();
+    std::thread::spawn(move || done.send(ask("folder", "")).ok());
+    chosen.await.ok().flatten().filter(|path| !path.is_empty()).map(PathBuf::from)
 }
 
 pub fn system_bars(dark: bool) {

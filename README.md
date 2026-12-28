@@ -160,6 +160,7 @@ What changed is in the [releases](https://github.com/SpreadSheets600/Tincan/rele
   press, unless you turn on **Update by itself** in the settings on Windows or Linux. Then a new version is there the
   next time you open Tincan.
 - Android shows screens and plays their sound, but does not share its own.
+- Android lets Tincan save files only inside Download and Documents. **Files** in the settings chooses where.
 - On Wayland, the system chooses what can be shared.
 - On Linux, the graphics card packs a shared screen when its VA-API driver is installed. Otherwise the processor does it.
 - Keys do not reach Tincan from a game that runs as administrator, unless Tincan does too.

@@ -60,3 +60,5 @@ It also tells you things. A message is a pulse that runs along it. A file is a b
 ## The same on a phone
 
 On Android the code is the same, with a different layer below it. A narrow window shows one page at a time. What only a phone does, such as staying connected with the screen off, is in [`android.rs`](../../app/src/android.rs) and a little Kotlin beside it.
+
+Files land in **Download**, the folder where a browser puts them too. **Files** in the settings changes that. Android lets an app like Tincan save only inside Download and Documents, on the phone or on an SD card, so [`Folders.kt`](../../android/src/main/kotlin/io/github/spreadsheets600/tincan/Folders.kt) tries the folder you choose before it is used, and tells you when it does not work.

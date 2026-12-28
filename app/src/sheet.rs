@@ -7,7 +7,11 @@ use crate::theme::palette;
 use crate::ui::*;
 use gpui::{prelude::*, *};
 use image::{Frame, RgbaImage};
-use std::{collections::HashSet, path::PathBuf, sync::Arc};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use tincan_core::{
     Account, Border, CAN_OVERHEAR, Choice, Command, Cue, Device, EndpointId, Kind, LONGEST_LINE, Place, Profile,
     Safety, Source, What, safety,
@@ -845,12 +849,9 @@ impl Root {
         let rushes = switch("rushes", "Send dropped files at once", self.people.saved.rushes, cx)
             .on_click(cx.listener(|root, _, _, _| root.handle.tell(Command::Rush(!root.people.saved.rushes))));
         let folder = button("folder", "Change", Tone::Quiet, cx).on_click(cx.listener(|_, _, _, cx| {
-            let options = PathPromptOptions { files: false, directories: true, multiple: false, prompt: None };
-            let chosen = cx.prompt_for_paths(options);
+            let chosen = choose_folder(cx);
             cx.spawn(async move |this, cx| {
-                if let Ok(Ok(Some(paths))) = chosen.await
-                    && let Some(path) = paths.into_iter().next()
-                {
+                if let Some(path) = chosen.await {
                     this.update(cx, |root, _| root.handle.tell(Command::Downloads(path))).ok();
                 }
             })
@@ -858,13 +859,25 @@ impl Root {
         }));
         let lists =
             button("open-lists", "Change", Tone::Quiet, cx).on_click(cx.listener(|root, _, _, cx| root.open_lists(cx)));
-        let downloads = about("Files are saved in", self.people.saved.downloads.display().to_string(), cx);
+        let place = &self.people.saved.downloads;
+        let place = if cfg!(target_os = "android") { phone_folder(place) } else { place.clone() };
+        #[cfg(target_os = "android")]
+        let usual = (place != Path::new("Phone/Download")).then(|| {
+            button("usual-folder", "Use Download", Tone::Quiet, cx).on_click(cx.listener(|root, _, _, _| {
+                root.handle.tell(Command::Downloads(crate::android::downloads()));
+            }))
+        });
+        #[cfg(not(target_os = "android"))]
+        let usual = None::<Div>;
+        let downloads = about("Files are saved in", place.display().to_string(), cx);
         div()
             .flex()
             .flex_col()
             .gap(px(24.))
             .child(match cfg!(target_os = "android") {
-                true => downloads,
+                true => {
+                    div().flex().flex_col().gap(px(10.)).child(downloads).child(acts().child(folder).children(usual))
+                }
                 false => row(downloads, folder),
             })
             .when(!cfg!(target_os = "android"), |el| {
@@ -925,5 +938,37 @@ impl Root {
 
     fn about_app(&self, cx: &mut Context<Self>) -> Div {
         div().flex().flex_col().gap(px(24.)).children(self.while_closed(cx)).child(self.version(cx))
+    }
+}
+
+#[cfg(target_os = "android")]
+fn choose_folder(_: &App) -> impl Future<Output = Option<PathBuf>> + use<> {
+    crate::android::choose_folder()
+}
+
+#[cfg(not(target_os = "android"))]
+fn choose_folder(cx: &App) -> impl Future<Output = Option<PathBuf>> + use<> {
+    let options = PathPromptOptions { files: false, directories: true, multiple: false, prompt: None };
+    let chosen = cx.prompt_for_paths(options);
+    async move { chosen.await.ok()?.ok()??.into_iter().next() }
+}
+
+fn phone_folder(folder: &Path) -> PathBuf {
+    let Ok(inside) = folder.strip_prefix("/storage") else { return folder.into() };
+    let (place, above) = if inside.starts_with("emulated") { ("Phone", 2) } else { ("SD card", 1) };
+    Path::new(place).join(inside.iter().skip(above).collect::<PathBuf>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::phone_folder;
+    use std::path::Path;
+
+    #[test]
+    fn folders_of_a_phone_have_names_people_know() {
+        let shown = |folder| phone_folder(Path::new(folder));
+        assert_eq!(shown("/storage/emulated/0/Download"), Path::new("Phone/Download"));
+        assert_eq!(shown("/storage/1A2B-3C4D/Documents/From Ben"), Path::new("SD card/Documents/From Ben"));
+        assert_eq!(shown("/home/asha/Downloads"), Path::new("/home/asha/Downloads"));
     }
 }
