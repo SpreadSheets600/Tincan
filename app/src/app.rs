@@ -639,7 +639,7 @@ impl Root {
     pub fn renew(&mut self, cx: &mut Context<Self>) {
         if let Some(version) = self.newer.clone()
             && RENEWS
-            && !self.people.saved.asks_first
+            && self.people.saved.renews
             && self.coming.is_none()
         {
             self.unasked = true;

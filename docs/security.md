@@ -101,11 +101,11 @@ A **link** holds the key itself, so it needs no such check when it reached you s
 
 ## Updates
 
-On Windows and Linux, a new version is installed without asking, unless you switch off **Update by itself**. Then, and on
-Android, nothing is installed before you press **Update**. Either way, Tincan gets a list of the files in that version and their SHA-256,
-and takes it only if it is signed with a key that is on neither GitHub nor the server. The file has to match the list, and
-the version has to be newer than yours. So someone who breaks into the GitHub account can offer a file on the page, but not
-put it on a computer through an update. On Android the phone also checks that the app is signed like the one you have.
+Nothing is installed before you press **Update**, or turn on **Update by itself**, which does the same without asking and
+is off until you do. Then Tincan gets a list of the files in that version and their SHA-256, and takes it only if it is
+signed with a key that is on neither GitHub nor the server. The file has to match the list, and the version has to be
+newer than yours. So someone who breaks into the GitHub account can offer a file on the page, but not put it on a
+computer through an update. On Android the phone also checks that the app is signed like the one you have.
 
 ## Known limits
 
