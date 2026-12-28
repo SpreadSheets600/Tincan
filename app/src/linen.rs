@@ -86,7 +86,7 @@ pub fn placed(patch: Div, id: EndpointId, places: &Places) -> Div {
 pub fn sewn(text: impl Into<SharedString>, cell: f32, color: Hsla) -> AnyElement {
     let text = text.into();
     if !stitch::can_stitch(&text) {
-        return title(text, cell * 8.).text_color(color).max_w_full().truncate().into_any_element();
+        return title(text, cell * 8.).text_color(color).max_w_full().into_any_element();
     }
     let thread = u32::from(Rgba::from(color)) >> 8;
     let (name, label) = (ElementId::Name(text.clone()), text.clone());

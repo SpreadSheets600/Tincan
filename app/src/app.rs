@@ -1006,7 +1006,6 @@ impl Root {
             .child(
                 div()
                     .min_w_0()
-                    .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(format!("On a call with {}", self.people.title(place))),
             )
@@ -1217,6 +1216,7 @@ impl Root {
                     .child(
                         div()
                             .flex()
+                            .flex_wrap()
                             .gap(px(8.))
                             .child(button("yes", yes, Tone::Thread, cx).on_click(accept))
                             .child(button("no", no, Tone::Quiet, cx).on_click(refuse)),

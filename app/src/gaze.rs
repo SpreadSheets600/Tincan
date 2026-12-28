@@ -160,7 +160,14 @@ impl Root {
             .p(px(8.))
             .pl(px(16.))
             .child(
-                div().min_w_0().max_w(px(260.)).truncate().pr(px(8.)).text_color(colors.ink).child(gaze.name.clone()),
+                div()
+                    .min_w_0()
+                    .max_w(px(260.))
+                    .line_clamp(2)
+                    .text_ellipsis()
+                    .pr(px(8.))
+                    .text_color(colors.ink)
+                    .child(gaze.name.clone()),
             )
             .child(zoom("minus", "Smaller", 1. / STEP))
             .child(

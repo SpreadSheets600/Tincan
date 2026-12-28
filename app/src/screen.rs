@@ -322,8 +322,9 @@ impl Root {
         let wide = px(340.).min(window.viewport_size().width - px(48.));
         let pops = self.pops.iter().map(|pop| {
             let place = pop.place;
-            let title = div().truncate().font_weight(FontWeight::SEMIBOLD).child(pop.title.clone());
-            let text = div().truncate().text_size(px(14.)).text_color(colors.soft).child(pop.text.clone());
+            let title = div().font_weight(FontWeight::SEMIBOLD).child(pop.title.clone());
+            let text =
+                div().line_clamp(3).text_ellipsis().text_size(px(14.)).text_color(colors.soft).child(pop.text.clone());
             let words = div().flex_1().min_w_0().child(title).when(!pop.text.is_empty(), |el| el.child(text));
             let label = format!("{}: {}", pop.title, pop.text);
             let pop_up = pressable(felt(16., cx).id(("pop", pop.number)), label, cx)

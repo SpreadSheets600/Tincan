@@ -81,7 +81,7 @@ impl Root {
         };
         centred()
             .child(figure)
-            .child(title(finding.name.clone(), 26.).max_w_full().truncate())
+            .child(title(finding.name.clone(), 26.).max_w_full().text_center())
             .child(div().text_color(colors.soft).child(format!("@{}", finding.username)))
             .when(!finding.line.is_empty(), |el| el.child(div().text_center().child(finding.line.clone())))
             .child(ask)
@@ -149,7 +149,7 @@ impl Root {
             .child(
                 centred()
                     .child(patch(id, 132.))
-                    .child(title(face.name.clone(), 26.).max_w_full().truncate())
+                    .child(title(face.name.clone(), 26.).max_w_full().text_center())
                     .child(div().text_color(if face.is_open() { colors.good } else { colors.soft }).child(status))
                     .children(route)
                     .children(line.map(|line| div().text_center().child(line)))
@@ -289,7 +289,7 @@ impl Root {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(title(self.people.title(place), 26.).min_w_0().truncate())
+                    .child(title(self.people.title(place), 26.).min_w_0())
                     .child(rename),
             )
             .child(
@@ -438,7 +438,7 @@ impl Root {
                 .p(px(14.))
                 .rounded(RADIUS)
                 .bg(colors.ink.opacity(0.05))
-                .child(row(title(list.name.clone(), 20.).flex_1().min_w_0().truncate(), remove))
+                .child(row(title(list.name.clone(), 20.).flex_1().min_w_0(), remove))
                 .child(acts().children(members))
                 .child(row(about("Save their files", "Without asking you, for everyone on this list.", cx), takes))
         });
@@ -554,5 +554,5 @@ fn tile(id: impl Into<ElementId>, name: String, figure: Div, on: bool, cx: &App)
         .when(on, |el| el.border_color(colors.thread))
         .hover(|s| s.bg(colors.ink.opacity(0.1)))
         .child(figure)
-        .child(div().max_w_full().truncate().text_size(px(13.)).child(name))
+        .child(div().max_w_full().text_center().text_size(px(13.)).line_height(px(17.)).child(name))
 }

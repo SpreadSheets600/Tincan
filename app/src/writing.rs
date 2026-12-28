@@ -133,12 +133,21 @@ impl Root {
                 .items_center()
                 .gap(px(8.))
                 .max_w_full()
-                .h(px(34.))
+                .min_h(px(34.))
                 .pl(px(12.))
                 .rounded(RADIUS)
                 .bg(colors.ink.opacity(0.08))
                 .child(icon("file", 16., colors.soft))
-                .child(div().min_w_0().max_w(px(260.)).truncate().text_size(px(14.)).child(name))
+                .child(
+                    div()
+                        .min_w_0()
+                        .max_w(px(260.))
+                        .py(px(6.))
+                        .line_clamp(3)
+                        .text_ellipsis()
+                        .text_size(px(14.))
+                        .child(name),
+                )
                 .child(drop)
         });
         let chips: Vec<_> = chips.collect();
@@ -179,8 +188,8 @@ impl Root {
                 div().absolute().inset(px(16.)).rounded(px(16.)).border_2().border_dashed().border_color(colors.thread),
             )
             .child(sign)
-            .child(title(heading, 24.).max_w_full().truncate())
-            .child(div().text_color(colors.soft).child(text))
+            .child(title(heading, 24.).max_w_full().px(px(32.)).text_center())
+            .child(div().px(px(32.)).text_center().text_color(colors.soft).child(text))
     }
 
     pub fn drop_attached(&mut self) {

@@ -8,8 +8,9 @@ use crate::ui::*;
 use gpui::{prelude::*, *};
 use tincan_core::{Command, Mood, Place, Reach, is_username};
 
-const WIDE: Pixels = px(272.);
+pub const WIDE: Pixels = px(272.);
 const FIGURE: f32 = 36.;
+const ROOM: Pixels = px(900.);
 const ROOM_WITH_SCREENS: Pixels = px(1500.);
 pub const MOODS: [(Mood, &str, &str, &str); 3] = [
     (Mood::Ready, "circle-check", "Online", "Friends see that you are here."),
@@ -25,11 +26,11 @@ impl Root {
 
     pub fn may_have_side(&self, window: &Window) -> bool {
         let watching = self.page.is_some_and(|place| self.is_watching(place));
-        let needed = if watching { ROOM_WITH_SCREENS } else { NARROWEST + WIDE };
+        let needed = if watching { ROOM_WITH_SCREENS } else { ROOM };
         self.page.is_some() && window.viewport_size().width >= needed
     }
 
-    fn has_side(&self, window: &Window) -> bool {
+    pub fn has_side(&self, window: &Window) -> bool {
         self.may_have_side(window) && !self.people.saved.folded
     }
 
@@ -145,7 +146,7 @@ impl Root {
                 .rounded(RADIUS)
                 .hover(move |s| s.bg(night.ink.opacity(0.1)))
                 .child(icon("search", 18., night.ink))
-                .child(div().min_w_0().truncate().child(label))
+                .child(div().min_w_0().child(label))
                 .on_click(cx.listener(move |root, _, window, cx| root.find(&format!("@{name}"), window, cx)))
         });
         let field = felt(RADIUS.into(), cx)
@@ -319,11 +320,9 @@ impl Root {
 }
 
 fn two_lines(name: String, status: String, color: Hsla) -> Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .child(div().truncate().line_height(px(19.)).font_weight(FontWeight::SEMIBOLD).child(name))
-        .child(div().truncate().text_size(px(13.)).line_height(px(17.)).text_color(color).child(status))
+    div().flex_1().min_w_0().child(div().line_height(px(19.)).font_weight(FontWeight::SEMIBOLD).child(name)).child(
+        div().line_clamp(2).text_ellipsis().text_size(px(13.)).line_height(px(17.)).text_color(color).child(status),
+    )
 }
 
 fn mood_color(mood: Mood, colors: Palette) -> Hsla {

@@ -79,11 +79,12 @@ impl Root {
                 .items_center()
                 .justify_center()
                 .gap(px(12.))
-                .h(px(TALL))
+                .min_h(px(TALL))
+                .py(px(4.))
                 .px(px(14.))
                 .text_size(px(14.))
                 .child(icon("wifi-off", 16., ink))
-                .child(div().min_w_0().truncate().child(text))
+                .child(div().min_w_0().child(text))
                 .child(retry)
         });
         let to = if bar.is_some() { 1. } else { 0. };
@@ -91,7 +92,10 @@ impl Root {
         strip.bg(colors.thread).text_color(ink).children(bar).with_spring(
             "drift",
             SpringAnimation::new(gentle()).to(to),
-            move |el, open: f32| el.h((px(TALL) + above) * open.max(0.)),
+            move |el, open: f32| {
+                let room = (px(TALL) + above) * open.max(0.);
+                if open < 0.99 { el.h(room) } else { el.min_h(room).pt(above) }
+            },
         )
     }
 }

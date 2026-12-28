@@ -119,15 +119,16 @@ impl Root {
         };
         let words = (!bare).then(|| {
             let small = || div().text_size(px(13.)).line_height(px(18.)).text_color(colors.soft);
-            let about = (!peek.about.is_empty()).then(|| small().line_clamp(3).child(peek.about.clone()));
+            let about =
+                (!peek.about.is_empty()).then(|| small().line_clamp(3).text_ellipsis().child(peek.about.clone()));
             div()
                 .flex_1()
                 .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(px(3.))
-                .child(small().truncate().child(peek.site.clone()))
-                .child(div().font_weight(FontWeight::SEMIBOLD).line_clamp(2).child(peek.title.clone()))
+                .child(small().line_clamp(2).text_ellipsis().child(peek.site.clone()))
+                .child(div().font_weight(FontWeight::SEMIBOLD).line_clamp(3).text_ellipsis().child(peek.title.clone()))
                 .children(about)
         });
         let label = if bare { peek.site.clone() } else { format!("{}: {}", peek.site, peek.title) };

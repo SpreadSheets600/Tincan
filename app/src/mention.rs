@@ -108,7 +108,7 @@ impl Root {
         let mention = self.mention.as_ref().filter(|mention| mention.place == place)?;
         let rows = mention.fits.iter().enumerate().map(|(ix, (id, name))| {
             let shown = self.people.face(*id).name;
-            let nick = (shown != *name).then(|| div().text_color(colors.soft).truncate().child(shown));
+            let nick = (shown != *name).then(|| div().max_w_full().text_color(colors.soft).child(shown));
             pressable(div().id(("mention", ix)), name.clone(), cx)
                 .flex()
                 .items_center()
@@ -119,8 +119,16 @@ impl Root {
                 .when(ix == mention.chosen, |el| el.bg(colors.ink.opacity(0.1)))
                 .hover(move |el| el.bg(colors.ink.opacity(0.14)))
                 .child(patch(*id, 26.))
-                .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(name.clone()))
-                .children(nick)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_wrap()
+                        .gap_x(px(10.))
+                        .child(div().max_w_full().font_weight(FontWeight::SEMIBOLD).child(name.clone()))
+                        .children(nick),
+                )
                 .on_click(cx.listener(move |root, _, window, cx| {
                     if let Some(mention) = &mut root.mention {
                         mention.chosen = ix;

@@ -6,7 +6,7 @@ use gpui::{prelude::*, *};
 use std::f32::consts::PI;
 
 const PATCH: f32 = 64.;
-const ROW: f32 = 58.;
+const ROW: f32 = 64.;
 const HEM: f32 = 10.;
 
 struct Patch {
@@ -33,12 +33,9 @@ fn sign(tab: Tab, name: &'static str, narrow: bool, cx: &App) -> Div {
     let colors = palette(cx);
     let Patch { icon: sign, about, ground, ink } = patch(tab, &colors);
     let tile = div().relative().flex().flex_none().items_center().justify_center().size(px(38.)).rounded(px(11.));
-    let words = div()
-        .flex_1()
-        .min_w_0()
-        .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(name))
-        .when(!narrow, |el| {
-            el.child(div().truncate().text_size(px(13.)).line_height(px(17.)).text_color(colors.soft).child(about))
+    let words =
+        div().flex_1().min_w_0().child(div().font_weight(FontWeight::SEMIBOLD).child(name)).when(!narrow, |el| {
+            el.child(div().text_size(px(13.)).line_height(px(17.)).text_color(colors.soft).child(about))
         });
     div()
         .flex()

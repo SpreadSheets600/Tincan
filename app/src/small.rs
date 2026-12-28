@@ -60,7 +60,7 @@ impl Render for Small {
                 .border_color(if voice.speaking { night.good } else { transparent_black() })
                 .bg(night.tin.opacity(if voice.speaking { 0.9 } else { 0.6 }))
                 .child(patch(voice.id, 26.))
-                .child(div().min_w_0().truncate().child(voice.name.clone()))
+                .child(div().min_w_0().line_height(px(15.)).line_clamp(2).text_ellipsis().child(voice.name.clone()))
                 .when(voice.muted, |el| el.child(icon("mic-off", 14., night.soft)))
         });
         let list = div()

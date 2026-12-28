@@ -123,11 +123,8 @@ impl Root {
         };
         let who = if self.me == Some(from) { "You".into() } else { self.people.face(from).name };
         let day = clock::day(hit.at()).map(clock::day_name).unwrap_or_default();
-        let heading = div()
-            .flex()
-            .gap(px(8.))
-            .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(who.clone()))
-            .child(
+        let heading =
+            div().flex().gap(px(8.)).child(div().min_w_0().font_weight(FontWeight::SEMIBOLD).child(who.clone())).child(
                 div()
                     .flex_none()
                     .text_size(px(13.))
@@ -144,7 +141,7 @@ impl Root {
             .rounded(RADIUS)
             .hover(move |s| s.bg(colors.ink.opacity(0.08)))
             .child(patch(from, 36.))
-            .child(div().flex_1().min_w_0().child(heading).child(div().line_clamp(2).child(text)))
+            .child(div().flex_1().min_w_0().child(heading).child(div().line_clamp(3).text_ellipsis().child(text)))
             .on_click(cx.listener(move |root, _, window, cx| {
                 root.jump(place, mark);
                 root.end_hunt(window, cx);

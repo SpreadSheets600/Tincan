@@ -246,8 +246,8 @@ impl Root {
             .on_click(cx.listener(|root, _, _, cx| root.choose(None, false, cx)));
         let who = div()
             .min_w_0()
-            .child(title(saved.name.clone(), if narrow { 21. } else { 26. }).truncate())
-            .child(div().truncate().font_weight(FontWeight::MEDIUM).child(reach));
+            .child(title(saved.name.clone(), if narrow { 21. } else { 26. }))
+            .child(div().font_weight(FontWeight::MEDIUM).child(reach));
         let paste =
             icon_button("paste", "clipboard-paste", "Paste", cx).on_click(cx.listener(|root, _, window, cx| {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
@@ -379,7 +379,7 @@ fn spot(
         .font_weight(FontWeight::MEDIUM)
         .text_color(color)
         .children(sign.map(|sign| icon(sign, 13., color)))
-        .child(div().min_w_0().truncate().child(status));
+        .child(div().min_w_0().text_center().child(status));
     pressable(div().id(id), label, cx)
         .rounded(px(14.))
         .flex()
@@ -400,7 +400,7 @@ fn spot(
                 .flex()
                 .flex_col()
                 .items_center()
-                .child(title(name, 18.).max_w_full().truncate())
+                .child(title(name, 18.).max_w_full().text_center())
                 .child(status),
         )
 }

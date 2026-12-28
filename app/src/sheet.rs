@@ -471,7 +471,8 @@ impl Root {
                 .child(
                     div()
                         .w_full()
-                        .truncate()
+                        .line_clamp(3)
+                        .text_ellipsis()
                         .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(choice.name.clone()),
@@ -728,10 +729,11 @@ impl Root {
                 .gap(px(10.))
                 .min_h(px(40.))
                 .px(px(12.))
+                .py(px(6.))
                 .rounded(RADIUS)
                 .when(on, |el| el.bg(colors.thread.opacity(0.18)))
                 .hover(|s| s.bg(colors.ink.opacity(0.1)))
-                .child(div().flex_1().min_w_0().truncate().child(name))
+                .child(div().flex_1().min_w_0().child(name))
                 .when(on, |el| el.child(icon("check", 18., colors.thread)))
                 .on_click(cx.listener(move |root, _, _, _| {
                     let mut choice = root.people.saved.choice.clone();

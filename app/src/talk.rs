@@ -7,6 +7,7 @@ use crate::pane::kept;
 use crate::people::{Entry, Face, Moving, What};
 use crate::sheet::SearchHere;
 use crate::sheet::Tab;
+use crate::side::WIDE;
 use crate::theme::{paint, palette};
 use crate::ui::*;
 use gpui::{prelude::*, *};
@@ -16,6 +17,7 @@ use tincan_core::{Command, EndpointId, Flow, Place, Reaction, Said, Standing, Tr
 const BAR: f32 = 64.;
 const WIDEST: Pixels = px(560.);
 const COLUMN: Pixels = px(880.);
+const WIDEST_COLUMN: Pixels = px(1240.);
 const WRITES: f32 = 24.;
 const STITCHES: usize = 3;
 const A_WHILE: u64 = 5 * 60 * 1000;
@@ -78,7 +80,7 @@ impl Root {
             .children(self.drafting(place, cx))
             .children(self.attachments(cx))
             .child(self.writing(place, can_write, cx))
-            .when(!panels, |el| el.flex_1().min_w_0().max_w(COLUMN));
+            .when(!panels, |el| el.flex_1().min_w_0().max_w(column_width(window)));
         let centred = |composer: Div| div().flex().flex_none().justify_center().child(composer);
         let (inside, below) = match (panels, paned) {
             (true, _) => (Some(composer), None),
@@ -87,7 +89,7 @@ impl Root {
         };
         let lines = div().absolute().inset_0().child(kept(&self.lines_pane, window));
         let lines = div().relative().flex_1().min_h_0().child(lines);
-        let writes = self.who_writes(place, if panels { 14. } else { 28. }, cx);
+        let writes = self.who_writes(place, if panels { 14. } else { 28. }, window, cx);
         let talk = div().flex().flex_col().child(lines).child(writes).children(inside);
         div()
             .id("talk")
@@ -124,11 +126,11 @@ impl Root {
             .children(below)
     }
 
-    fn who_writes(&self, place: Place, beside: f32, cx: &App) -> impl IntoElement + use<> {
+    fn who_writes(&self, place: Place, beside: f32, window: &Window, cx: &App) -> impl IntoElement + use<> {
         let colors = palette(cx);
         let who = self.people.typing(place);
         let to = if who.is_some() { WRITES } else { 0. };
-        let row = div().w_full().max_w(COLUMN).px(px(beside)).children(who.map(|who| {
+        let row = div().w_full().max_w(column_width(window)).px(px(beside)).children(who.map(|who| {
             div()
                 .flex()
                 .items_center()
@@ -137,11 +139,12 @@ impl Root {
                 .line_height(px(WRITES))
                 .text_color(colors.soft)
                 .child(stitching(colors.thread, cx))
-                .child(div().min_w_0().truncate().child(who))
+                .child(div().min_w_0().child(who))
         }));
         let row = div().flex().flex_none().justify_center().overflow_hidden().child(row);
         row.with_spring(place_key(place), SpringAnimation::new(gentle()).to(to), |el, tall: f32| {
-            el.h(px(tall.max(0.))).opacity((tall / WRITES).clamp(0., 1.))
+            let el = el.opacity((tall / WRITES).clamp(0., 1.));
+            if tall < WRITES * 0.99 { el.h(px(tall.max(0.))) } else { el.min_h(px(tall)) }
         })
     }
 
@@ -200,7 +203,7 @@ impl Root {
         let roomy = window.viewport_size().height - edges.top - edges.bottom > px(560.);
         let thread = roomy && !(on_call && (narrow || !self.screens.is_empty()));
         let strip = if narrow { 92. } else { 124. };
-        let tall = match (narrow, faces.len()) {
+        let most = match (narrow, faces.len()) {
             (true, 0..=1) => 76.,
             (true, _) => 52.,
             (false, 0..=1) => 104.,
@@ -216,11 +219,9 @@ impl Root {
             .border_dashed()
             .border_color(colors.ink.opacity(0.3));
         let bar = div()
-            .absolute()
-            .top(above)
-            .left(px(if narrow { 8. } else { 16. }))
-            .right(px(if narrow { 8. } else { 16. }))
-            .h(px(BAR))
+            .relative()
+            .mx(px(if narrow { 8. } else { 16. }))
+            .min_h(px(BAR))
             .flex()
             .items_center()
             .gap(px(if narrow { 4. } else { 8. }))
@@ -228,12 +229,16 @@ impl Root {
             .child(self.back(place, cx))
             .child(self.names(place, &faces, narrow, cx))
             .children(self.acts(place, &faces, cx));
-        let head = div().id("head").relative().flex_none().child(line).child(bar);
+        let head = div().id("head").relative().flex().flex_col().flex_none().pt(above).child(line).child(bar);
         if !thread {
-            return head.h(px(BAR) + above);
+            return head;
         }
-        let side = px(if narrow { 20. } else { 44. });
-        let mine = self.me.map(|me| placed(patch(me, if narrow { 76. } else { 104. }), me, &self.places));
+        let (side, own, gap) = if narrow { (20., 76., 4.) } else { (44., 104., 14.) };
+        let beside = if self.has_side(window) { WIDE } else { GAP };
+        let taken = f32::from(beside + GAP) + side * 2. + own + if narrow { 48. } else { 120. };
+        let room = f32::from(window.viewport_size().width) - taken;
+        let tall = size_of_patches(faces.len(), most, gap, room, strip - 16.);
+        let mine = self.me.map(|me| placed(patch(me, own), me, &self.places));
         let theirs: Vec<_> = faces
             .iter()
             .map(|face| {
@@ -242,15 +247,15 @@ impl Root {
             .collect();
         let patches = div()
             .absolute()
-            .left(side)
-            .right(side)
+            .left(px(side))
+            .right(px(side))
             .bottom(px(10.))
             .h(px(strip - 16.))
             .flex()
             .items_center()
             .justify_between()
             .children(mine)
-            .child(div().flex().items_center().gap(px(if narrow { 4. } else { 14. })).children(theirs));
+            .child(div().flex().flex_wrap().items_center().justify_end().max_w(px(room)).gap(px(gap)).children(theirs));
         let middle = self.between(place, faces.first(), cx).map(|act| {
             let act = div().id("between").occlude().rounded(RADIUS).bg(colors.ground).child(act);
             div()
@@ -264,7 +269,7 @@ impl Root {
                 .justify_center()
                 .child(act)
         });
-        head.h(px(BAR + strip) + above)
+        head.child(div().h(px(strip)))
             .children(self.cords.clone().map(|cords| div().absolute().inset_0().child(cords)))
             .child(patches)
             .children(middle)
@@ -305,7 +310,7 @@ impl Root {
             .py(px(4.))
             .rounded(RADIUS)
             .hover(move |s| s.bg(colors.ink.opacity(0.08)))
-            .child(title(self.people.title(place), if narrow { 19. } else { 23. }).truncate())
+            .child(title(self.people.title(place), if narrow { 19. } else { 23. }))
             .child(
                 div()
                     .flex()
@@ -316,7 +321,7 @@ impl Root {
                     .text_color(if open { colors.good } else { colors.soft })
                     .children(strength.map(|strength| signal(strength, cx)))
                     .children(way(faces.iter().filter_map(Face::is_relayed), cx))
-                    .child(div().min_w_0().truncate().child(status)),
+                    .child(div().min_w_0().child(status)),
             )
             .on_click(cx.listener(move |root, _, _, cx| root.open_details(place, cx)))
     }
@@ -497,7 +502,7 @@ impl Root {
             .child(self.end_button(place, cx))
     }
 
-    fn entry(&mut self, place: Place, ix: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn entry(&mut self, place: Place, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = palette(cx);
         let picture = self.picture(place, ix, cx);
         let peeks = self.peeks(place, ix);
@@ -550,7 +555,7 @@ impl Root {
                     .text_color(colors.soft)
                     .text_size(px(13.))
                     .child(note);
-                return column(div().children(day).child(note)).into_any_element();
+                return column(div().children(day).child(note), window).into_any_element();
             }
             What::Text(said, text) => {
                 let look = paint(said.from);
@@ -589,7 +594,7 @@ impl Root {
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .child(div().font_weight(FontWeight::SEMIBOLD).children(who))
-                        .child(div().opacity(0.8).truncate().child(words))
+                        .child(div().opacity(0.8).line_clamp(3).text_ellipsis().child(words))
                 });
                 let bubble = div()
                     .id(("text", mark))
@@ -688,7 +693,7 @@ impl Root {
             true => arriving(("arriving", entry.at), row).into_any_element(),
             false => row.into_any_element(),
         };
-        column(div().children(day).child(row)).into_any_element()
+        column(div().children(day).child(row), window).into_any_element()
     }
 
     fn picture(&mut self, place: Place, ix: usize, cx: &mut Context<Self>) -> Option<Arc<RenderImage>> {
@@ -734,7 +739,7 @@ impl Root {
             .text_size(px(13.))
             .line_height(px(18.))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(heading))
-            .child(div().truncate().text_color(colors.soft).child(words));
+            .child(div().line_clamp(2).text_ellipsis().text_color(colors.soft).child(words));
         let cancel = icon_button("drop-draft", "x", "Cancel", cx)
             .on_click(cx.listener(|root, _, window, cx| root.drop_draft(window, cx)));
         Some(
@@ -1026,7 +1031,7 @@ impl Root {
         };
         let name = match plays {
             true => div().py(px(4.)).child(sewing(heard.unwrap_or(0.), colors.thread, colors.ink.opacity(0.35))),
-            false => div().truncate().font_weight(FontWeight::SEMIBOLD).child(transfer.title()),
+            false => div().font_weight(FontWeight::SEMIBOLD).child(transfer.title()),
         };
         let kept = match &transfer.flow {
             Flow::Kept(paths) if transfer.files == 1 => paths.first().cloned(),
@@ -1114,8 +1119,21 @@ fn stitching(color: Hsla, cx: &App) -> AnyElement {
     row.with_animation("stitching", sewing, move |el, along| el.children(stitches(along))).into_any_element()
 }
 
-fn column(within: Div) -> Div {
-    div().w_full().flex().justify_center().child(within.w_full().max_w(COLUMN))
+fn column_width(window: &Window) -> Pixels {
+    (window.viewport_size().width * 0.55).clamp(COLUMN, WIDEST_COLUMN)
+}
+
+fn column(within: Div, window: &Window) -> Div {
+    div().w_full().flex().justify_center().child(within.w_full().max_w(column_width(window)))
+}
+
+fn size_of_patches(many: usize, most: f32, gap: f32, room: f32, strip: f32) -> f32 {
+    let fits = |tall: &f32| {
+        let across = ((room + gap) / (tall + gap)).floor().max(1.);
+        let down = (many as f32 / across).ceil();
+        down * (tall + gap) - gap <= strip
+    };
+    [most, 44., 32.].into_iter().find(fits).unwrap_or(24.)
 }
 
 #[cfg(not(target_os = "android"))]
@@ -1126,4 +1144,17 @@ pub fn reveal(path: &std::path::Path, cx: &App) {
 #[cfg(target_os = "android")]
 pub fn reveal(path: &std::path::Path, _: &App) {
     crate::android::open_file(path);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::size_of_patches;
+
+    #[test]
+    fn a_group_of_any_size_fits_beside_you() {
+        assert_eq!(size_of_patches(7, 60., 14., 596., 108.), 60.);
+        assert_eq!(size_of_patches(3, 84., 14., 220., 108.), 44.);
+        assert_eq!(size_of_patches(7, 52., 4., 176., 76.), 32.);
+        assert_eq!(size_of_patches(1, 76., 4., 20., 76.), 76.);
+    }
 }

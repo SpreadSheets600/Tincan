@@ -103,7 +103,7 @@ impl Over {
         let night = night();
         let root = self.root.read(cx);
         let people = &root.people;
-        let about = |text: String| div().flex_1().min_w_0().truncate().font_weight(FontWeight::MEDIUM).child(text);
+        let about = |text: String| div().flex_1().min_w_0().font_weight(FontWeight::MEDIUM).child(text);
         let row = div().flex().flex_none().items_center().gap(px(6.)).min_h(px(40.)).px(px(16.)).pb(px(8.));
         if let Some((at, by)) = people.ringing() {
             let about = about(format!("{} is calling", people.face(by).name));
@@ -281,7 +281,12 @@ fn line(entry: &Entry, goes_on: bool, people: &People) -> Div {
                 None => (key.peer, "Files".into()),
             };
             let words = div().flex().gap(px(6.)).items_center().text_color(night.soft);
-            (from, words.child(icon("file", 15., night.soft)).child(div().min_w_0().truncate().child(names)))
+            (
+                from,
+                words
+                    .child(icon("file", 15., night.soft))
+                    .child(div().min_w_0().line_clamp(3).text_ellipsis().child(names)),
+            )
         }
         What::Note(text) => {
             return div().py(px(4.)).text_size(px(13.)).text_color(night.soft).child(text.clone());
@@ -344,8 +349,8 @@ impl Render for Over {
             .px(px(16.))
             .pt(px(14.))
             .pb(px(8.))
-            .child(title(name, 19.).truncate())
-            .child(div().truncate().text_size(px(13.)).line_height(px(17.)).text_color(night.soft).child(status));
+            .child(title(name, 19.))
+            .child(div().text_size(px(13.)).line_height(px(17.)).text_color(night.soft).child(status));
         let said = div()
             .id("said")
             .flex_1()
