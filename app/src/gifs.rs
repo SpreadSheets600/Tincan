@@ -83,13 +83,17 @@ impl Root {
     pub fn gifs(&self, gifs: &Gifs, own: Option<Div>, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let sort = gifs.sort;
-        let (name, wide, tall, fit) = match sort {
-            Sort::Gifs => ("GIF", 118., 92., ObjectFit::Cover),
-            Sort::Stickers => ("Sticker", sticker::TILE, sticker::TILE, ObjectFit::Contain),
+        let (name, wide, tall) = match sort {
+            Sort::Gifs => ("GIF", 118., 92.),
+            Sort::Stickers => ("Sticker", sticker::TILE, sticker::TILE),
         };
         let tiles = gifs.tiles.iter().enumerate().map(|(ix, Tile { gif, picture })| {
             let label = if gif.title.is_empty() { name.into() } else { gif.title.clone() };
             let link = gif.link.clone();
+            let fit = match sort {
+                Sort::Gifs => ObjectFit::Cover,
+                Sort::Stickers => ObjectFit::Contain,
+            };
             let picture = picture.clone().map(|picture| {
                 img(ImageSource::Render(picture)).id("picture").size_full().rounded(px(8.)).object_fit(fit)
             });
