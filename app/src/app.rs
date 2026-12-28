@@ -60,6 +60,7 @@ pub struct Root {
     pub tray: Option<crate::smile::Tray>,
     pub mention: Option<crate::mention::Mention>,
     pub held: Option<TransferKey>,
+    pub on_their_way: Vec<(Place, String)>,
     pub find_field: Entity<TextField>,
     pub sheet: Option<Sheet>,
     pub unfolded: bool,
@@ -184,6 +185,7 @@ impl Root {
             tray: None,
             mention: None,
             held: None,
+            on_their_way: Vec::new(),
             find_field,
             sheet: None,
             unfolded: false,
@@ -520,12 +522,15 @@ impl Root {
                     self.jump(*place, mark);
                 }
             }
+            Event::Peeked(link, peek) if self.is_on_its_way(link) => {
+                return self.send_found(link, peek.clone(), cx);
+            }
             Event::Peeked(link, Some(peek)) if self.is_in_tray(link) => {
                 return self.lay_in_tray(link.clone(), peek.clone(), cx);
             }
             Event::Peeked(link, Some(peek)) => return self.peeked(link.clone(), peek.clone(), cx),
             Event::Peeked(..) => return,
-            Event::Gifs(words, found) => return self.found_gifs(words, found.as_deref(), cx),
+            Event::Gifs(sort, words, found) => return self.found_gifs(*sort, words, found.as_deref(), cx),
             Event::Newer(newer) => self.hear_of_newer(newer, cx),
             Event::Update(update) => self.follow_update(update, cx),
             Event::Problem(text) => self.say(text.clone(), cx),

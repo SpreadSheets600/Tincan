@@ -4,7 +4,9 @@ use crate::theme::palette;
 use crate::ui::*;
 use anyhow::{Context as _, Result, ensure};
 use gpui::{prelude::*, *};
-use image::{DynamicImage, Frame, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage, imageops::FilterType};
+use image::{
+    DynamicImage, Frame, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage, guess_format, imageops::FilterType,
+};
 use std::{
     fs,
     hash::{DefaultHasher, Hash, Hasher},
@@ -14,7 +16,7 @@ use std::{
     time::SystemTime,
 };
 use tincan_core::{
-    Flow, Transfer, TransferKey,
+    Command, Flow, Peek, Transfer, TransferKey,
     sticker::{LARGEST_STICKER, sticker_name},
 };
 
@@ -22,7 +24,7 @@ const STICKERS: &str = "stickers";
 const SIDE: u32 = 320;
 const LARGEST: u32 = 16_384;
 const MOST_MEMORY: u64 = 256 * 1024 * 1024;
-const TILE: f32 = 88.;
+pub const TILE: f32 = 88.;
 pub const SHOWN: f32 = 160.;
 
 #[derive(Clone)]
@@ -32,7 +34,7 @@ pub struct Sticker {
 }
 
 impl Root {
-    pub fn stickers(&self, stickers: &[Sticker], cx: &mut Context<Self>) -> Stateful<Div> {
+    pub fn stickers(&self, stickers: &[Sticker], cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let ground = colors.ink.opacity(0.14);
         let square = |id: ElementId, label: &'static str, cx: &App| {
@@ -82,10 +84,9 @@ impl Root {
         });
         let hint = stickers.is_empty().then(|| {
             let says = "Pictures and GIFs you add stay here, to send with one click.";
-            div().flex_1().px(px(10.)).text_size(px(14.)).text_color(colors.soft).child(says)
+            div().flex_1().min_w_0().px(px(10.)).text_size(px(14.)).text_color(colors.soft).child(says)
         });
-        let grid = div().flex().flex_wrap().items_center().gap(px(2.)).child(add).children(hint).children(tiles);
-        div().id("stickers").size_full().overflow_y_scroll().child(grid)
+        div().flex().flex_wrap().items_center().gap(px(2.)).child(add).children(hint).children(tiles)
     }
 
     pub fn load_stickers(&mut self, cx: &mut Context<Self>) {
@@ -119,7 +120,7 @@ impl Root {
         let kept = cx.background_spawn(async move {
             paths.iter().try_for_each(|path| {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
-                keep(path, &folder).with_context(|| format!("{name} cannot be a sticker"))
+                keep(path, &folder).map(drop).with_context(|| format!("{name} cannot be a sticker"))
             })
         });
         cx.spawn(async move |this, cx| {
@@ -131,6 +132,38 @@ impl Root {
                     Err(error) => root.say(format!("{error:#}"), cx),
                 }
                 root.load_stickers(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn fetch_sticker(&mut self, link: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(place) = self.page {
+            self.on_their_way.push((place, link.clone()));
+            self.handle.tell(Command::Peek(link));
+        }
+        self.close_tray(window, cx);
+    }
+
+    pub fn is_on_its_way(&self, link: &str) -> bool {
+        self.on_their_way.iter().any(|(_, wanted)| wanted == link)
+    }
+
+    pub fn send_found(&mut self, link: &str, peek: Option<Arc<Peek>>, cx: &mut Context<Self>) {
+        let Some(ix) = self.on_their_way.iter().position(|(_, wanted)| wanted == link) else { return };
+        let (place, _) = self.on_their_way.remove(ix);
+        let folder = self.home.join(STICKERS);
+        let kept = cx.background_spawn(async move {
+            let bytes = peek.as_ref().and_then(|peek| peek.picture.as_deref()).context("KLIPY does not answer")?;
+            ensure!(guess_format(bytes)? == ImageFormat::Gif, "it is not a GIF");
+            store(bytes, "gif", &folder)
+        });
+        cx.spawn(async move |this, cx| {
+            let kept = kept.await;
+            this.update(cx, |root, cx| match kept {
+                Ok(path) => root.send(place, vec![path], cx),
+                Err(error) => root.say(format!("The sticker was not sent: {error:#}"), cx),
             })
             .ok();
         })
@@ -222,7 +255,7 @@ fn open(path: &Path) -> Result<DynamicImage> {
     Ok(image)
 }
 
-fn keep(path: &Path, folder: &Path) -> Result<()> {
+fn keep(path: &Path, folder: &Path) -> Result<PathBuf> {
     let (bytes, ending) = match reel::moves(path) {
         true => {
             ensure!(fs::metadata(path)?.len() <= LARGEST_STICKER, "it is larger than 1 MB");
@@ -230,11 +263,17 @@ fn keep(path: &Path, folder: &Path) -> Result<()> {
         }
         false => (still(open(path)?)?, "png"),
     };
+    store(&bytes, ending, folder)
+}
+
+fn store(bytes: &[u8], ending: &str, folder: &Path) -> Result<PathBuf> {
     ensure!(bytes.len() as u64 <= LARGEST_STICKER, "it is larger than 1 MB");
     let mut hash = DefaultHasher::new();
     bytes.hash(&mut hash);
     fs::create_dir_all(folder)?;
-    Ok(fs::write(folder.join(sticker_name(hash.finish(), ending)), bytes)?)
+    let path = folder.join(sticker_name(hash.finish(), ending));
+    fs::write(&path, bytes)?;
+    Ok(path)
 }
 
 fn still(image: DynamicImage) -> Result<Vec<u8>> {
