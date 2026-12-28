@@ -100,7 +100,7 @@ impl Root {
         });
         let page = |label: &'static str, leaf: Leaf| {
             chip(label, label, tray.leaf == leaf, cx)
-                .on_click(cx.listener(move |root, _, window, cx| root.turn_to(leaf, window, cx)))
+                .on_click(cx.listener(move |root, _, window, cx| root.turn_tray(leaf, window, cx)))
         };
         let gifs = has_gifs().then(|| page("GIFs", Leaf::Gifs));
         div()
@@ -169,7 +169,7 @@ impl Root {
         }
     }
 
-    fn turn_to(&mut self, leaf: Leaf, window: &mut Window, cx: &mut Context<Self>) {
+    fn turn_tray(&mut self, leaf: Leaf, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tray) = &mut self.tray else { return };
         tray.leaf = leaf;
         match leaf {
@@ -202,7 +202,7 @@ impl Root {
         let (scroll, gifs) = (UniformListScrollHandle::new(), Gifs::new(window, cx));
         self.tray = Some(Tray { find, rows: rows(""), scroll, leaf, stickers: Vec::new(), gifs, _found: found });
         self.load_stickers(cx);
-        self.turn_to(leaf, window, cx);
+        self.turn_tray(leaf, window, cx);
     }
 
     pub fn drop_tray(&mut self, cx: &mut App) -> bool {

@@ -1,4 +1,4 @@
-use crate::peek::{LARGEST_PICTURE, Spot, get, percent};
+use crate::peek::{Spot, get, percent};
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::time::Duration;
@@ -8,7 +8,7 @@ const KEY: Option<&str> = option_env!("TINCAN_KLIPY");
 const ASKED: &str = "api.klipy.com";
 const HOME: &str = ".klipy.com";
 const PATIENCE: Duration = Duration::from_secs(15);
-const LARGEST: u64 = LARGEST_PICTURE as u64;
+const LARGEST: u64 = 3 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gif {
@@ -72,7 +72,7 @@ fn gif(told: &Value) -> Option<Gif> {
     Some(Gif {
         title: told["title"].as_str().unwrap_or_default().chars().take(100).collect(),
         link: first(["md", "sm", "xs"])?,
-        small: first(["sm", "xs", "md"])?,
+        small: first(["xs", "sm", "md"])?,
     })
 }
 
@@ -119,7 +119,7 @@ mod tests {
             read(body.as_bytes()).unwrap(),
             [
                 Gif { title: "Hello".into(), link: link("hello-md"), small: link("hello-sm") },
-                Gif { title: "Large".into(), link: link("large-sm"), small: link("large-sm") },
+                Gif { title: "Large".into(), link: link("large-sm"), small: link("large-xs") },
             ]
         );
         assert!(read(br#"{"result":false}"#).is_err());

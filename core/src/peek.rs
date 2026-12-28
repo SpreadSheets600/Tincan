@@ -18,7 +18,7 @@ use tokio::{
 const PATIENCE: Duration = Duration::from_secs(20);
 const MOST_HOPS: usize = 5;
 const LARGEST_PAGE: usize = 1024 * 1024;
-pub const LARGEST_PICTURE: usize = 5 * 1024 * 1024;
+const LARGEST_PICTURE: usize = 5 * 1024 * 1024;
 const LONGEST_SITE: usize = 60;
 const LONGEST_TITLE: usize = 200;
 const LONGEST_ABOUT: usize = 300;
