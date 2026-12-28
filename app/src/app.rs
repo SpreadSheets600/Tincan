@@ -907,8 +907,6 @@ impl Root {
             return false;
         }
         self.drop_tape();
-        self.muted = false;
-        self.deaf = false;
         true
     }
 

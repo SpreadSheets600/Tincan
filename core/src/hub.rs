@@ -1375,7 +1375,10 @@ impl Hub {
             Command::EndCall(place) => self.end_call(place),
             Command::Mute(muted) => self.quieten(|call| call.muted = muted),
             Command::Deafen(deaf) => self.quieten(|call| call.deaf = deaf),
-            Command::Hold(held) => self.quieten(|call| call.held = held),
+            Command::Hold(held) => {
+                let held = held && self.saved.play.push;
+                self.quieten(|call| call.held = held);
+            }
             Command::Play(play) => {
                 if play.push != self.saved.play.push {
                     self.quieten(|call| call.held = play.push);

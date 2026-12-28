@@ -595,15 +595,17 @@ impl People {
                 self.note(place, "The call ended");
             }
         }
-        if !people.is_empty() {
+        if people.is_empty() {
+            self.calls.remove(&place);
+        } else {
             self.calls.insert(place, people.to_vec());
-            let still: HashSet<_> = self.calls.values().flatten().copied().collect();
-            self.muted.retain(|id| still.contains(id));
+        }
+        let still: HashSet<_> = self.calls.values().flatten().copied().collect();
+        self.muted.retain(|id| still.contains(id));
+        if !people.is_empty() {
             return;
         }
-        self.calls.remove(&place);
         self.hushed.remove(&place);
-        self.muted.clear();
         if was_ringing && !mine && !was_mine && matches!(place, Place::Peer(_)) {
             self.note(place, "You did not pick up");
         }
@@ -635,5 +637,28 @@ impl People {
         if let Some(at) = at {
             talk.list.remeasure_items(at..at + 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missed_call_leaves_the_muted_marks_of_your_own() {
+        let mut second = [0x66; 32];
+        second[0] = 0x58;
+        let mut first = [0; 32];
+        first[0] = 1;
+        let [asha, ben] = [first, second].map(|bytes| EndpointId::from_bytes(&bytes).unwrap());
+        let (ours, missed) = (Place::Group(1), Place::Peer(ben));
+        let mut people = People::default();
+        people.call(ours, &[asha], true, false);
+        people.muted.insert(asha);
+        people.call(missed, &[ben], false, false);
+        people.call(missed, &[], false, false);
+        assert!(people.muted.contains(&asha));
+        people.call(ours, &[], true, false);
+        assert!(people.muted.is_empty());
     }
 }

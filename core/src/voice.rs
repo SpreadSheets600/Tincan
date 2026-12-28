@@ -661,14 +661,15 @@ impl Sound {
         let (hears, chosen, again) = (mic.clone(), choice.clone(), wake.clone());
         std::thread::Builder::new().name("tincan-sound".into()).spawn(move || {
             let (mut hears_nobody, mut unheard) = (None, None);
+            let played = Arc::new(AtomicUsize::new(0));
             loop {
                 let choice = chosen.lock().unwrap().clone();
                 let cleaner = Arc::new(Mutex::new(cleaner(choice.noisy)));
                 let (mut playing, mut recording) = (None, None);
-                let mut pulse = Pulse::default();
+                let (mut speaker_pulse, mut mic_pulse) = (Pulse::default(), Pulse::default());
                 let woke = loop {
                     if let (Some(mixer), None) = (&plays, &playing) {
-                        let opened = speaker(&choice, mixer.clone(), cleaner.clone(), again.clone());
+                        let opened = speaker(&choice, played.clone(), mixer.clone(), cleaner.clone(), again.clone());
                         playing = told_once(opened, "You cannot hear anyone", &mut hears_nobody, &problem);
                     }
                     if let (Some(says), None) = (&says, &recording) {
@@ -677,7 +678,10 @@ impl Sound {
                     }
                     match woken.recv_timeout(PAUSE) {
                         Err(RecvTimeoutError::Timeout) => {
-                            if pulse.has_stopped(hears.beats.load(Relaxed)) && recording.take().is_some() {
+                            if speaker_pulse.has_stopped(played.load(Relaxed)) && playing.take().is_some() {
+                                log::info!("sound: the speaker stopped and is opened again");
+                            }
+                            if mic_pulse.has_stopped(hears.beats.load(Relaxed)) && recording.take().is_some() {
                                 log::info!("sound: the microphone stopped and is opened again");
                             }
                         }
@@ -806,6 +810,7 @@ fn on_trouble(again: mpsc::Sender<Wake>) -> impl FnMut(cpal::Error) + Send + 'st
 
 fn speaker(
     choice: &Choice,
+    beats: Arc<AtomicUsize>,
     mixer: Arc<Mixer>,
     cleaner: Arc<Mutex<AudioProcessing>>,
     again: mpsc::Sender<Wake>,
@@ -814,10 +819,10 @@ fn speaker(
     let device = chosen(choice.speaker.as_ref()).or_else(usual).context("There is no speaker.")?;
     let (format, config) = agreed(&device, device.default_output_config().ok())?;
     match format {
-        SampleFormat::F32 => play::<f32>(&device, config, mixer, cleaner, again),
-        SampleFormat::I16 => play::<i16>(&device, config, mixer, cleaner, again),
-        SampleFormat::I32 => play::<i32>(&device, config, mixer, cleaner, again),
-        SampleFormat::U16 => play::<u16>(&device, config, mixer, cleaner, again),
+        SampleFormat::F32 => play::<f32>(&device, config, beats, mixer, cleaner, again),
+        SampleFormat::I16 => play::<i16>(&device, config, beats, mixer, cleaner, again),
+        SampleFormat::I32 => play::<i32>(&device, config, beats, mixer, cleaner, again),
+        SampleFormat::U16 => play::<u16>(&device, config, beats, mixer, cleaner, again),
         format => bail!("A speaker with {format} sound cannot be used."),
     }
 }
@@ -825,6 +830,7 @@ fn speaker(
 fn play<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: StreamConfig,
+    beats: Arc<AtomicUsize>,
     mixer: Arc<Mixer>,
     cleaner: Arc<Mutex<AudioProcessing>>,
     again: mpsc::Sender<Wake>,
@@ -835,6 +841,7 @@ fn play<T: SizedSample + FromSample<f32>>(
     let (mut left, mut right) = (vec![0.; frames], vec![0.; frames]);
     let mut at = frames;
     let fill = move |out: &mut [T], _: &_| {
+        beats.fetch_add(1, Relaxed);
         for frame in out.chunks_mut(channels) {
             if at == frames {
                 let [from_left, from_right] = &mixer.mix();

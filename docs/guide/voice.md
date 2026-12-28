@@ -57,7 +57,7 @@ A large store is safe and slow, a small one quick and brittle. Tincan starts wit
 
 ## When a microphone goes away
 
-A headset runs out of battery, another program takes the microphone, or Windows picks a different one because you left for a game. The recording ends, and it does not always say so. So Tincan counts the blocks that come in. If none came for about six seconds, or if the microphone could not be opened, it is opened again, every two seconds until it works. A loudspeaker that could not be opened is tried again as well.
+A headset runs out of battery, another program takes the microphone, or Windows picks a different one because you left for a game. The recording ends, and it does not always say so. So Tincan counts the blocks that come in. If none came for about six seconds, or if the microphone could not be opened, it is opened again, every two seconds until it works. The same goes for the loudspeaker.
 
 The numbers of the slices go on where they were. If they began at zero again, the others would take each new slice for one that is far too late, and throw it away.
 
