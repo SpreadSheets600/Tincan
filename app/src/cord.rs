@@ -1,12 +1,16 @@
 use crate::linen::Places;
 use crate::theme::{paint, palette};
 use gpui::{prelude::*, *};
-use std::{collections::HashMap, time::Instant};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 use tincan_core::EndpointId;
 
 const MODES: usize = 5;
 const STEPS: usize = 48;
 const PULSE: f32 = 0.75;
+const EASY: Duration = Duration::from_millis(33);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Reach {
@@ -25,6 +29,13 @@ pub struct Line {
     pub to: EndpointId,
     pub reach: Reach,
     pub beads: Vec<Bead>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Pace {
+    Still,
+    Easy,
+    Full,
 }
 
 struct Strand {
@@ -47,7 +58,7 @@ impl Strand {
         }
     }
 
-    fn step(&mut self, line: &Line, passed: f32, now: f32) -> bool {
+    fn step(&mut self, line: &Line, passed: f32, now: f32) -> Pace {
         for (n, mode) in self.modes.iter_mut().enumerate() {
             let pitch = 9. * (n + 1) as f32;
             if self.hum > 0.01 {
@@ -65,11 +76,15 @@ impl Strand {
             late |= (bead.at - *shown).abs() > 0.001;
         }
         self.pulses.retain(|(from, _)| from.elapsed().as_secs_f32() < PULSE);
-        late || !self.pulses.is_empty()
-            || self.hum > 0.01
-            || line.reach == Reach::Thrown
-            || (self.grown.position - 1.).abs() + self.grown.velocity.abs() > 0.002
-            || self.modes.iter().any(|mode| mode.position.abs() > 0.15 || mode.velocity.abs() > 1.)
+        let grows = (self.grown.position - 1.).abs() + self.grown.velocity.abs() > 0.002;
+        let sways = self.modes.iter().any(|mode| mode.position.abs() > 0.15 || mode.velocity.abs() > 1.);
+        if late || grows || line.reach == Reach::Thrown || !self.pulses.is_empty() {
+            Pace::Full
+        } else if sways || self.hum > 0.01 {
+            Pace::Easy
+        } else {
+            Pace::Still
+        }
     }
 
     fn away(&self, x: f32) -> f32 {
@@ -99,12 +114,13 @@ pub struct Cords {
     strands: HashMap<EndpointId, Strand>,
     began: Instant,
     stepped: Instant,
+    waking: Option<Task<()>>,
 }
 
 impl Cords {
     pub fn new(me: EndpointId, places: Places) -> Self {
         let now = Instant::now();
-        Self { me, places, lines: Vec::new(), strands: HashMap::new(), began: now, stepped: now }
+        Self { me, places, lines: Vec::new(), strands: HashMap::new(), began: now, stepped: now, waking: None }
     }
 
     pub fn show(&mut self, lines: Vec<Line>, cx: &mut Context<Self>) {
@@ -137,7 +153,9 @@ impl Cords {
         for (id, level) in levels {
             if let Some(strand) = self.strands.get_mut(id).filter(|_| level.max(mine) > 0.02) {
                 strand.hum = level.max(mine);
-                cx.notify();
+                if self.waking.is_none() {
+                    cx.notify();
+                }
             }
         }
     }
@@ -148,17 +166,18 @@ impl Cords {
         Some((knot(mine, 0.98, 0.52), knot(theirs, 0.02, 0.52)))
     }
 
-    fn draw(&mut self, window: &mut Window, cx: &mut App) -> bool {
+    fn draw(&mut self, window: &mut Window, cx: &mut App) -> Pace {
         let colors = palette(cx);
         let passed = self.stepped.elapsed().as_secs_f32().min(0.05);
         let now = self.began.elapsed().as_secs_f32();
         self.stepped = Instant::now();
         let calm = cx.reduce_motion();
-        let mut moving = false;
+        let mut pace = Pace::Still;
         for line in self.lines.clone() {
             let Some((from, mut to)) = self.ends(line.to) else { continue };
             let Some(strand) = self.strands.get_mut(&line.to) else { continue };
-            moving |= strand.step(&line, passed, now) && !calm;
+            let wanted = strand.step(&line, passed, now);
+            pace = pace.max(if calm { Pace::Still } else { wanted });
             let length = (to - from).magnitude() as f32;
             let mut slack = (length * 0.17).clamp(8., 38.);
             if line.reach == Reach::Thrown {
@@ -189,7 +208,18 @@ impl Cords {
                 button(shape[step], if bead.mine { paint(self.me).trim } else { tint }, window);
             }
         }
-        moving
+        pace
+    }
+
+    fn wake_soon(&mut self, cx: &mut Context<Self>) {
+        self.waking = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(EASY).await;
+            this.update(cx, |cords, cx| {
+                cords.waking = None;
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 }
 
@@ -268,10 +298,12 @@ fn dot(at: Point<Pixels>, radius: f32, color: Hsla, window: &mut Window) {
 impl Render for Cords {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let cords = cx.entity();
-        let draw = move |_, _: (), window: &mut Window, cx: &mut App| {
-            if cords.update(cx, |cords, cx| cords.draw(window, cx)) {
-                window.request_animation_frame();
-            }
+        let draw = move |_, _: (), window: &mut Window, cx: &mut App| match cords
+            .update(cx, |cords, cx| cords.draw(window, cx))
+        {
+            Pace::Still => {}
+            Pace::Easy => cords.update(cx, |cords, cx| cords.wake_soon(cx)),
+            Pace::Full => window.request_animation_frame(),
         };
         canvas(|_, _, _| (), draw).size_full()
     }

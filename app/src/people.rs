@@ -549,6 +549,10 @@ impl People {
         format!("{there} of {} online", faces.len() + 1)
     }
 
+    pub fn percent(&self, key: &TransferKey) -> Option<u32> {
+        self.moving.get(key).map(|moving| (moving.part() * 100.).round() as u32)
+    }
+
     pub fn typing(&self, place: Place) -> Option<String> {
         let is_now = |since: &Instant| since.elapsed() < TYPES_FOR;
         let typing = self.typing.iter().filter(|((at, _), since)| *at == place && is_now(since));

@@ -308,6 +308,10 @@ impl Root {
             Event::Call { place, .. } => (self.people.in_room(*place), self.people.on_call == Some(*place)),
             _ => (0, false),
         };
+        let percent = match &event {
+            Event::Progress(key, _) => self.people.percent(key),
+            _ => None,
+        };
         self.people.hear(&event, looking_at);
         match &event {
             Event::Ready(me, saved) => {
@@ -504,6 +508,9 @@ impl Root {
                 if goes_on {
                     return self.lines_pane.update(cx, |_, cx| cx.notify());
                 }
+            }
+            Event::Progress(key, _) if self.people.percent(key) == percent => {
+                return self.lines_pane.update(cx, |_, cx| cx.notify());
             }
             Event::Hits { place, sought, shown } => self.hits(*place, sought, shown, cx),
             Event::Older { place, .. } if self.page == Some(*place) => {
