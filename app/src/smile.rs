@@ -6,7 +6,7 @@ use crate::theme::palette;
 use crate::ui::*;
 use gpui::{prelude::*, *};
 use std::sync::LazyLock;
-use tincan_core::has_gifs;
+use tincan_core::{Sort, has_gifs};
 
 const ACROSS: usize = 9;
 const TILE: f32 = 40.;
@@ -47,7 +47,25 @@ pub struct Tray {
     leaf: Leaf,
     pub stickers: Vec<Sticker>,
     pub gifs: Gifs,
+    pub finds: Gifs,
     _found: Subscription,
+}
+
+impl Tray {
+    pub fn searches(&self) -> [&Gifs; 2] {
+        [&self.gifs, &self.finds]
+    }
+
+    pub fn searches_mut(&mut self) -> [&mut Gifs; 2] {
+        [&mut self.gifs, &mut self.finds]
+    }
+
+    pub fn search(&mut self, sort: Sort) -> &mut Gifs {
+        match sort {
+            Sort::Gifs => &mut self.gifs,
+            Sort::Stickers => &mut self.finds,
+        }
+    }
 }
 
 fn rows(find: &str) -> Vec<Row> {
@@ -125,8 +143,15 @@ impl Root {
                     .children(gifs),
             )
             .map(|el| match tray.leaf {
-                Leaf::Gifs => el.child(self.gifs(&tray.gifs, cx)),
-                Leaf::Stickers => el.child(div().h(px(TALL + 48.)).child(self.stickers(&tray.stickers, cx))),
+                Leaf::Gifs => el.child(self.gifs(&tray.gifs, None, cx)),
+                Leaf::Stickers if has_gifs() => {
+                    let own = self.stickers(&tray.stickers, cx);
+                    el.child(self.gifs(&tray.finds, Some(own), cx))
+                }
+                Leaf::Stickers => {
+                    let own = self.stickers(&tray.stickers, cx);
+                    el.child(div().id("stickers").h(px(TALL + 48.)).overflow_y_scroll().child(own))
+                }
                 Leaf::Emojis => {
                     let field = div().px(px(12.)).py(px(8.)).rounded(RADIUS).bg(colors.ink.opacity(0.08));
                     let list = list.track_scroll(&tray.scroll).size_full();
@@ -174,10 +199,16 @@ impl Root {
         tray.leaf = leaf;
         match leaf {
             Leaf::Emojis => window.focus(&tray.find.focus_handle(cx), cx),
+            Leaf::Stickers if has_gifs() => {
+                if !cfg!(target_os = "android") {
+                    window.focus(&tray.finds.field().focus_handle(cx), cx);
+                }
+                self.ask_for_gifs(Sort::Stickers, cx);
+            }
             Leaf::Stickers => {}
             Leaf::Gifs => {
                 window.focus(&tray.gifs.field().focus_handle(cx), cx);
-                self.ask_for_gifs(cx);
+                self.ask_for_gifs(Sort::Gifs, cx);
             }
         }
         cx.notify();
@@ -199,15 +230,17 @@ impl Root {
             }
             cx.notify();
         });
-        let (scroll, gifs) = (UniformListScrollHandle::new(), Gifs::new(window, cx));
-        self.tray = Some(Tray { find, rows: rows(""), scroll, leaf, stickers: Vec::new(), gifs, _found: found });
+        let scroll = UniformListScrollHandle::new();
+        let (gifs, finds) = (Gifs::new(Sort::Gifs, window, cx), Gifs::new(Sort::Stickers, window, cx));
+        let stickers = Vec::new();
+        self.tray = Some(Tray { find, rows: rows(""), scroll, leaf, stickers, gifs, finds, _found: found });
         self.load_stickers(cx);
         self.turn_tray(leaf, window, cx);
     }
 
     pub fn drop_tray(&mut self, cx: &mut App) -> bool {
         let Some(mut tray) = self.tray.take() else { return false };
-        tray.gifs.forget(cx);
+        tray.searches_mut().into_iter().for_each(|gifs| gifs.forget(cx));
         forget(tray.stickers, cx);
         true
     }

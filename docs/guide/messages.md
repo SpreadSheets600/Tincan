@@ -84,13 +84,15 @@ A link could also point into your own home, at your router for example. So Tinca
 
 ## GIFs
 
-The **GIF** button beside the field shows what is popular at [KLIPY](https://klipy.com), and searches there for what you type. Tincan asks KLIPY directly, in [`gifs.rs`](../../core/src/gifs.rs), and only once you open the GIFs. So KLIPY sees your IP address and your words, but not who you are or whom you write to.
+The **GIF** button beside the field shows what is popular at [KLIPY](https://klipy.com), and searches there for what you type. Tincan asks KLIPY directly, in [`gifs.rs`](../../core/src/gifs.rs), and only once you open the GIFs or the stickers. So KLIPY sees your IP address and your words, but not who you are or whom you write to.
 
 What is sent is an ordinary message with nothing but the link in it. A Tincan that gets one shows the moving picture instead of the link, and fetches it from KLIPY just like the picture of any other link. With **Show what links lead to** off, or in a Tincan that is too old to know this, it stays a link.
 
 ## Stickers
 
 A sticker is a small file, a PNG or a GIF of at most 1 MB, with a name like `Sticker 4be19c02d7a35f68.png`. Tincan knows it by that name and shows it without a frame. From a friend or in a group it is fetched at once. From anybody else it waits for your yes, like every other file. It is kept in a folder of its own, not between your downloads.
+
+Below your own stickers are the ones popular at KLIPY, and the field above them searches there. One you click is fetched from KLIPY, kept with yours, and sent as a file like any other sticker. So whoever gets it asks KLIPY nothing, and an older Tincan shows it too.
 
 ## On your disk
 

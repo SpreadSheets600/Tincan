@@ -1,4 +1,5 @@
 use crate::peek::{Spot, get, percent};
+use crate::sticker::LARGEST_STICKER;
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::time::Duration;
@@ -9,6 +10,12 @@ const ASKED: &str = "api.klipy.com";
 const HOME: &str = ".klipy.com";
 const PATIENCE: Duration = Duration::from_secs(15);
 const LARGEST: u64 = 3 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sort {
+    Gifs,
+    Stickers,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gif {
@@ -41,31 +48,35 @@ pub fn gist(text: &str) -> &str {
     if is_gif(text) { "GIF" } else { text }
 }
 
-pub async fn find(words: &str) -> Result<Vec<Gif>> {
+pub async fn find(sort: Sort, words: &str) -> Result<Vec<Gif>> {
     let key = key().context("this Tincan was built without a key for GIFs")?;
+    let (shelf, largest) = match sort {
+        Sort::Gifs => ("gifs", LARGEST),
+        Sort::Stickers => ("stickers", LARGEST_STICKER),
+    };
     let ways = "per_page=24&content_filter=medium&format_filter=gif";
     let path = match words {
-        "" => format!("api/v1/{key}/gifs/trending?{ways}"),
+        "" => format!("api/v1/{key}/{shelf}/trending?{ways}"),
         words => {
             let words = percent(words, |byte| byte.is_ascii_alphanumeric());
-            format!("api/v1/{key}/gifs/search?{ways}&q={words}")
+            format!("api/v1/{key}/{shelf}/search?{ways}&q={words}")
         }
     };
     let (_, _, body) = timeout(PATIENCE, get(Spot { host: ASKED.into(), path })).await??;
-    read(&body)
+    read(&body, largest)
 }
 
-fn read(body: &[u8]) -> Result<Vec<Gif>> {
+fn read(body: &[u8], largest: u64) -> Result<Vec<Gif>> {
     let answer: Value = serde_json::from_slice(body)?;
     let found = answer["data"]["data"].as_array().context("the answer holds no GIFs")?;
-    Ok(found.iter().filter_map(gif).collect())
+    Ok(found.iter().filter_map(|told| gif(told, largest)).collect())
 }
 
-fn gif(told: &Value) -> Option<Gif> {
+fn gif(told: &Value, largest: u64) -> Option<Gif> {
     let first = |sizes: [&str; 3]| {
         let mut files = sizes.into_iter().map(|size| &told["file"][size]["gif"]);
         files.find_map(|file| {
-            let is_light = file["size"].as_u64().is_none_or(|size| size <= LARGEST);
+            let is_light = file["size"].as_u64().is_none_or(|size| size <= largest);
             file["url"].as_str().filter(|link| is_light && is_gif(link)).map(str::to_owned)
         })
     };
@@ -116,12 +127,14 @@ mod tests {
         );
         let link = |name: &str| format!("https://static.klipy.com/{name}.gif");
         assert_eq!(
-            read(body.as_bytes()).unwrap(),
+            read(body.as_bytes(), LARGEST).unwrap(),
             [
                 Gif { title: "Hello".into(), link: link("hello-md"), small: link("hello-sm") },
                 Gif { title: "Large".into(), link: link("large-sm"), small: link("large-xs") },
             ]
         );
-        assert!(read(br#"{"result":false}"#).is_err());
+        let stickers = read(body.as_bytes(), 500).unwrap();
+        assert_eq!(stickers[0].link, link("hello-sm"));
+        assert!(read(br#"{"result":false}"#, LARGEST).is_err());
     }
 }

@@ -87,7 +87,8 @@ On Windows, Tincan stays out of the way of a game:
 - **See where a link goes.** The title and picture of a page or a film stand under the message, and a click opens it.
 - **Hear it.** A short sound when a message leaves or arrives, and when someone joins or leaves your call. Each has
   a switch of its own.
-- **Emojis and stickers** are next to the field. Any picture or GIF can be a sticker, and you can keep the ones you get.
+- **Emojis and stickers** are next to the field. Any picture or GIF can be a sticker, you can keep the ones
+  you get, and search [KLIPY](https://klipy.com) for more.
 - **Say it instead.** A voice message takes one press, up to five minutes.
 - **GIFs move** right in the chat. The **GIF** button searches [KLIPY](https://klipy.com) for one, and a click sends it.
 - **Look closer.** Click a picture to see it in full, scroll or double-click to come closer, and drag it around. From
