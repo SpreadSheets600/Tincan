@@ -21,8 +21,8 @@ use std::{
     f32::consts::TAU,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
-        mpsc,
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed},
+        mpsc::{self, RecvTimeoutError},
     },
     time::Duration,
 };
@@ -43,6 +43,8 @@ const QUIET: usize = 2;
 const RESTS_AFTER: usize = 2;
 const PAIR: u8 = 2;
 const PAUSE: Duration = Duration::from_secs(2);
+const STOPPED_AFTER: usize = 3;
+const STARTED_OVER: u32 = 250;
 const LOUDEST: f32 = 2.;
 const ECHO_AFTER: usize = 50;
 const CUE_RISES: f32 = 0.004;
@@ -109,6 +111,11 @@ impl Voice {
     }
 
     fn hear(&mut self, number: u32, sound: &[u8]) {
+        if self.next.is_some_and(|next| next.saturating_sub(number) > STARTED_OVER) {
+            self.packets.clear();
+            self.next = None;
+            self.starved = false;
+        }
         if self.next.is_none_or(|next| number >= next) {
             self.packets.insert(number, sound.to_vec());
             if std::mem::take(&mut self.starved) {
@@ -595,6 +602,25 @@ fn chosen(id: Option<&String>) -> Option<cpal::Device> {
 struct Mic {
     muted: AtomicBool,
     level: AtomicU32,
+    beats: AtomicUsize,
+}
+
+#[derive(Default)]
+struct Pulse {
+    last: usize,
+    missed: usize,
+}
+
+impl Pulse {
+    fn has_stopped(&mut self, beats: usize) -> bool {
+        self.missed = if beats == self.last { self.missed + 1 } else { 0 };
+        self.last = beats;
+        if self.missed < STOPPED_AFTER {
+            return false;
+        }
+        self.missed = 0;
+        true
+    }
 }
 
 enum Wake {
@@ -610,6 +636,7 @@ pub struct Sound {
 }
 
 pub type Sending = Arc<dyn Line + Send + Sync>;
+type Saying = Arc<dyn Fn(&[f32]) + Send + Sync>;
 
 impl Sound {
     pub fn start(
@@ -630,25 +657,37 @@ impl Sound {
         let mic = Arc::new(Mic::default());
         let choice = Arc::new(Mutex::new(choice));
         let (wake, woken) = mpsc::channel();
+        let says = records.map(saying).transpose()?;
         let (hears, chosen, again) = (mic.clone(), choice.clone(), wake.clone());
         std::thread::Builder::new().name("tincan-sound".into()).spawn(move || {
+            let (mut hears_nobody, mut unheard) = (None, None);
             loop {
                 let choice = chosen.lock().unwrap().clone();
                 let cleaner = Arc::new(Mutex::new(cleaner(choice.noisy)));
-                let speaker = plays.clone().map(|mixer| speaker(&choice, mixer, cleaner.clone(), again.clone()));
-                let microphone =
-                    records.clone().map(|send| microphone(&choice, hears.clone(), cleaner, send, again.clone()));
-                if let Some(Err(error)) = &speaker {
-                    problem(format!("You cannot hear anyone: {error:#}"));
-                }
-                if let Some(Err(error)) = &microphone {
-                    problem(format!("Nobody can hear you: {error:#}"));
-                }
-                let woke = woken.recv();
-                drop((speaker, microphone));
+                let (mut playing, mut recording) = (None, None);
+                let mut pulse = Pulse::default();
+                let woke = loop {
+                    if let (Some(mixer), None) = (&plays, &playing) {
+                        let opened = speaker(&choice, mixer.clone(), cleaner.clone(), again.clone());
+                        playing = told_once(opened, "You cannot hear anyone", &mut hears_nobody, &problem);
+                    }
+                    if let (Some(says), None) = (&says, &recording) {
+                        let opened = microphone(&choice, hears.clone(), cleaner.clone(), says.clone(), again.clone());
+                        recording = told_once(opened, "Nobody can hear you", &mut unheard, &problem);
+                    }
+                    match woken.recv_timeout(PAUSE) {
+                        Err(RecvTimeoutError::Timeout) => {
+                            if pulse.has_stopped(hears.beats.load(Relaxed)) && recording.take().is_some() {
+                                log::info!("sound: the microphone stopped and is opened again");
+                            }
+                        }
+                        woke => break woke,
+                    }
+                };
+                drop((playing, recording));
                 match woke {
                     Ok(Wake::Again) => std::thread::sleep(PAUSE),
-                    Ok(Wake::Changed) => {}
+                    Ok(Wake::Changed) => (hears_nobody, unheard) = (None, None),
                     Ok(Wake::Stop) | Err(_) => return,
                 }
                 while let Ok(wake) = woken.try_recv() {
@@ -738,6 +777,26 @@ fn agreed(device: &cpal::Device, offers: Option<SupportedStreamConfig>) -> Resul
     Ok((offer.sample_format(), config))
 }
 
+fn saying(send: Sending) -> Result<Saying> {
+    let talker = Mutex::new(Talker::new(Kind::Voice)?);
+    Ok(Arc::new(move |sound: &[f32]| talker.lock().unwrap().say(sound, &*send)))
+}
+
+fn told_once<T>(opened: Result<T>, trouble: &str, told: &mut Option<String>, problem: impl Fn(String)) -> Option<T> {
+    let text = match opened {
+        Ok(stream) => {
+            *told = None;
+            return Some(stream);
+        }
+        Err(error) => format!("{trouble}: {error:#}"),
+    };
+    if told.as_ref() != Some(&text) {
+        problem(text.clone());
+        *told = Some(text);
+    }
+    None
+}
+
 fn on_trouble(again: mpsc::Sender<Wake>) -> impl FnMut(cpal::Error) + Send + 'static {
     move |error| match error.kind() {
         ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated => drop(again.send(Wake::Again)),
@@ -809,17 +868,17 @@ fn microphone(
     choice: &Choice,
     mic: Arc<Mic>,
     cleaner: Arc<Mutex<AudioProcessing>>,
-    send: Sending,
+    say: Saying,
     again: mpsc::Sender<Wake>,
 ) -> Result<cpal::Stream> {
     let usual = || cpal::default_host().default_input_device();
     let device = chosen(choice.microphone.as_ref()).or_else(usual).context("There is no microphone.")?;
     let (format, config) = agreed(&device, device.default_input_config().ok())?;
     match format {
-        SampleFormat::F32 => record::<f32>(&device, config, choice.noisy, mic, cleaner, send, again),
-        SampleFormat::I16 => record::<i16>(&device, config, choice.noisy, mic, cleaner, send, again),
-        SampleFormat::I32 => record::<i32>(&device, config, choice.noisy, mic, cleaner, send, again),
-        SampleFormat::U16 => record::<u16>(&device, config, choice.noisy, mic, cleaner, send, again),
+        SampleFormat::F32 => record::<f32>(&device, config, choice.noisy, mic, cleaner, say, again),
+        SampleFormat::I16 => record::<i16>(&device, config, choice.noisy, mic, cleaner, say, again),
+        SampleFormat::I32 => record::<i32>(&device, config, choice.noisy, mic, cleaner, say, again),
+        SampleFormat::U16 => record::<u16>(&device, config, choice.noisy, mic, cleaner, say, again),
         format => bail!("A microphone with {format} sound cannot be used."),
     }
 }
@@ -830,7 +889,7 @@ fn record<T: SizedSample>(
     noisy: bool,
     mic: Arc<Mic>,
     cleaner: Arc<Mutex<AudioProcessing>>,
-    send: Sending,
+    say: Saying,
     again: mpsc::Sender<Wake>,
 ) -> Result<cpal::Stream>
 where
@@ -839,9 +898,9 @@ where
     let (theirs, ours) = (Format::new(config.sample_rate, 1), Format::new(RATE, 1));
     let mut hush = if noisy { None } else { Hush::new().map(|hush| (hush, evener())) };
     let channels = usize::from(config.channels);
-    let mut talker = Talker::new(Kind::Voice)?;
     let mut block = Vec::with_capacity(theirs.num_frames());
     let take = move |sound: &[T], _: &_| {
+        mic.beats.fetch_add(1, Relaxed);
         for frame in sound.chunks(channels) {
             block.push(frame.iter().map(|sample| f32::from_sample(*sample)).sum::<f32>() / channels as f32);
             if block.len() < theirs.num_frames() {
@@ -865,7 +924,7 @@ where
             let level = follow(f32::from_bits(mic.level.load(Relaxed)), &clean);
             mic.level.store(level.to_bits(), Relaxed);
             if !muted {
-                talker.say(&clean, &*send);
+                say(&clean);
             }
         }
     };
@@ -1084,6 +1143,43 @@ mod tests {
             assert!(sent[1] < 30, "{grade:?} sent {sent:?}");
             assert!(loudest[0] > 0.05 && loudest[2] > 0.05 && loudest[1] < 0.01, "{grade:?} heard {loudest:?}");
         }
+    }
+
+    #[test]
+    fn a_microphone_that_starts_over_is_heard() {
+        let from = SecretKey::generate().public();
+        let mixer = Mixer::default();
+        mixer.listen_to(&[from]).unwrap();
+        let play = |talker: &mut Talker, sound: &[f32]| {
+            talker.say(sound, &|packet: Vec<u8>| mixer.hear(from, &packet));
+            (0..2).map(|_| follow(0., &mixer.mix()[0])).fold(0., f32::max)
+        };
+        let mut before = Talker::new(Kind::Voice).unwrap();
+        for frame in 0..500 {
+            let sound = if frame < 400 { syllables(frame * FRAME) } else { vec![0.; FRAME] };
+            play(&mut before, &sound);
+        }
+        let mut after = Talker::new(Kind::Voice).unwrap();
+        let loudest = (0..100).map(|frame| play(&mut after, &syllables(frame * FRAME))).fold(0., f32::max);
+        assert!(loudest > 0.3, "only {loudest}");
+    }
+
+    #[test]
+    fn a_microphone_that_gives_nothing_is_noticed() {
+        let mut pulse = Pulse::default();
+        assert!((1..20).all(|beats| !pulse.has_stopped(beats)));
+        let noticed: Vec<_> = (0..6).map(|_| pulse.has_stopped(19)).collect();
+        assert_eq!(noticed, [false, false, true, false, false, true]);
+    }
+
+    #[test]
+    fn the_same_trouble_is_told_once() {
+        let (said, mut told) = (RefCell::new(Vec::new()), None);
+        let mut open = |opened: Result<()>| told_once(opened, "No", &mut told, |text| said.borrow_mut().push(text));
+        let busy = || Err(anyhow::anyhow!("busy"));
+        assert!(open(busy()).is_none() && open(busy()).is_none());
+        assert!(open(Ok(())).is_some() && open(busy()).is_none());
+        assert_eq!(said.into_inner(), ["No: busy", "No: busy"]);
     }
 
     #[test]
