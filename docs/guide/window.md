@@ -29,6 +29,12 @@ byte 4 | Threads | One of eight sets of colors
 
 That makes 3,072 patches. The same key gives the same one on every device, without anybody sending a picture. It helps you to recognize people. It does not prove who they are, because somebody could try keys until one looks like yours. For proof there is the [safety number](trust.md#the-pattern-and-the-digits).
 
+## A frame you choose
+
+The key also decides how the edge of your patch or photo looks. If you would like another one, press **Choose a frame** in the settings, under **You**. There are 11 shapes, 6 stitches and 17 threads, so 1,122 to choose from. The felt and the animal still come from your key.
+
+A frame is no picture, only three small numbers that travel with your photo. Each device sews it by itself. A Tincan that does not know one of the numbers uses what the key says instead.
+
 ## How a stitch is made
 
 [`stitch.rs`](../../app/src/stitch.rs) draws thread, dot by dot. For each dot near a stitch it asks:

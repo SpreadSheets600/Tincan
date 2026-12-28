@@ -12,6 +12,7 @@ const LONGEST_PROFILE = 48 * 1024
 const LONGEST_PHOTO = 44 * 1024
 const LONGEST_TITLE = 40
 const LONGEST_LINE = 120
+const LARGEST_BORDER = 0xff_ff_ff
 const MINUTE = 60_000
 const MOST_ASKED = 200
 const MOST_KNOCKS = 60
@@ -36,6 +37,7 @@ interface Profile {
   title: string
   line: string
   photo: string
+  border: number | null
 }
 
 interface Tries {
@@ -141,12 +143,16 @@ function understand(text: string | ArrayBuffer): Ask | null {
   return null
 }
 
-function profile({ title, line, photo }: Partial<Record<string, unknown>>): Ask | null {
+const isBorder = (border: unknown): border is number =>
+  Number.isInteger(border) && Number(border) >= 0 && Number(border) <= LARGEST_BORDER
+
+function profile({ title, line, photo, border = null }: Partial<Record<string, unknown>>): Ask | null {
   if (typeof title !== "string" || typeof line !== "string" || typeof photo !== "string") return null
   const plain = !CONTROLS.test(title) && !CONTROLS.test(line)
   const short = title !== "" && [...title].length <= LONGEST_TITLE && [...line].length <= LONGEST_LINE
   const pictured = photo === "" || (photo.length <= LONGEST_PHOTO && PHOTO.test(photo))
-  return plain && short && pictured ? { t: "profile", title, line, photo } : null
+  if (border !== null && !isBorder(border)) return null
+  return plain && short && pictured ? { t: "profile", title, line, photo, border } : null
 }
 
 export class Desk extends DurableObject<Env> {
@@ -198,18 +204,20 @@ export class Desk extends DurableObject<Env> {
         await this.env.DB.prepare("DELETE FROM devices WHERE key = ?").bind(seat.key).run()
         return this.dismiss()
       case "who": {
-        const row = await this.env.DB.prepare("SELECT title, line, photo FROM accounts WHERE name = ?")
+        const row = await this.env.DB.prepare("SELECT title, line, photo, border FROM accounts WHERE name = ?")
           .bind(ask.name)
           .first<Profile>()
         return reply(row ? { t: "who", name: ask.name, ...row } : { t: "nobody", to: ask.name })
       }
       case "profile": {
         if (!seat.name) return reply({ t: "in", name: null })
-        const { title, line, photo } = ask
-        await this.env.DB.prepare("UPDATE accounts SET title = ?, line = ?, photo = ? WHERE name = ?")
-          .bind(title, line, photo, seat.name)
+        const { title, line, photo, border } = ask
+        await this.env.DB.prepare(
+          "UPDATE accounts SET title = ?, line = ?, photo = ?, border = COALESCE(?, border) WHERE name = ?",
+        )
+          .bind(title, line, photo, border, seat.name)
           .run()
-        await this.tellOthers(seat, { t: "who", name: seat.name, title, line, photo })
+        await this.tellOthers(seat, { t: "who", name: seat.name, title, line, photo, border })
         return reply({ t: "published" })
       }
       case "answer":

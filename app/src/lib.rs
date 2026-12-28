@@ -2,6 +2,7 @@
 mod android;
 mod app;
 mod assets;
+mod border;
 mod card;
 mod clock;
 mod cord;

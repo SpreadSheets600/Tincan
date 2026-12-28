@@ -138,11 +138,15 @@ test("a profile is shown to who knows the username, and to the other devices", a
   computer.say({ t: "enter", name, proof: right })
   await computer.next()
   ben.say({ t: "who", name })
-  expect(await ben.next()).toEqual({ t: "who", name, title: null, line: "", photo: "" })
-  const shown = { title: "Asha", line: "Mostly in the garden", photo: `/9j/${"A".repeat(40_000)}` }
+  expect(await ben.next()).toEqual({ t: "who", name, title: null, line: "", photo: "", border: null })
+  const shown = { title: "Asha", line: "Mostly in the garden", photo: `/9j/${"A".repeat(40_000)}`, border: 0x06_02_11 }
   phone.say({ t: "profile", ...shown })
   expect(await phone.next()).toEqual({ t: "published" })
   expect(await computer.next()).toEqual({ t: "who", name, ...shown })
+  ben.say({ t: "who", name })
+  expect(await ben.next()).toEqual({ t: "who", name, ...shown })
+  phone.say({ t: "profile", ...shown, border: undefined })
+  expect(await phone.next()).toEqual({ t: "published" })
   ben.say({ t: "who", name })
   expect(await ben.next()).toEqual({ t: "who", name, ...shown })
   ben.say({ t: "who", name: some() })

@@ -7,7 +7,7 @@ What Tincan protects, how, and where it stops. Last reviewed on 25 December 2026
 | Who | Sees | Never sees |
 | --- | --- | --- |
 | The person you are connected to | Your name, your IP addresses, what you send them, and your status if you are friends | Anything you send to someone else |
-| The username server (`server/`, on Cloudflare) | Your username, name, line and photo, the public keys of your devices, when you are online, your IP address, and whose devices look for whom | Your password, files, messages, calls, screens |
+| The username server (`server/`, on Cloudflare) | Your username, name, line, photo and its frame, the public keys of your devices, when you are online, your IP address, and whose devices look for whom | Your password, files, messages, calls, screens |
 | Tincan's own relay, and the public ones run by n0 | The IP addresses and keys of two devices that look for each other. When their networks allow no direct path, also when and how much they send | Anything readable: messages, files, calls and screens are encrypted on your device, and only the other person can open them |
 | A relay that you or a friend runs | The same as Tincan's own | The same |
 | GitHub | Your IP address, when Tincan starts and every six hours, to ask which version is the newest, and when Tincan gets an update | Who you are: nothing else is sent, and nothing at all while you are set to be offline |
@@ -16,7 +16,7 @@ What Tincan protects, how, and where it stops. Last reviewed on 25 December 2026
 | Someone on the same Wi-Fi | Your name, key and local address, unless **Hide on this network** is on | Anything readable |
 | Someone who only knows your username | Your name, your line and your photo | Your key, your IP address, or whether you are online, until you let them in |
 
-The server stores your username, a locked form of your password, your name, line and photo, the public keys of your
+The server stores your username, a locked form of your password, your name, line, photo and its frame, the public keys of your
 devices, and when each was added. For an hour it also keeps from which addresses someone tried to log in to an account.
 While a device is online, the server remembers which keys were told so, to tell them when it leaves. It has no list of your
 friends, but whoever runs it could work one out from who looks for whom. Requests to connect are passed on in memory and

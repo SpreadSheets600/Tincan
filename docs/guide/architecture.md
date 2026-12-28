@@ -74,7 +74,7 @@ Everything lies in one folder in your user profile, and you can read most of it 
 | `key` | 32 random bytes. This is you |
 | `tincan.json` | Your name, friends, groups and settings |
 | `talks/*.jsonl` | One file for each chat, one line for each message |
-| `faces/` | Names, status lines and photos of people |
+| `faces/` | Names, status lines, photos and frames of people |
 | `moves/` | Files that wait or were interrupted |
 
 A crash or an empty battery must not damage these. Small files are written to a new file first, which then takes the old one's name in a single step. So there is always either the old version or the new one, and never half of each. Chats are only ever added to at the end.

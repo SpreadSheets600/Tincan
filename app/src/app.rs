@@ -2,7 +2,7 @@ use crate::clock;
 use crate::cord::Cords;
 use crate::hunt::Hunt;
 use crate::input::{FieldEvent, TextField};
-use crate::linen::{Places, patch, seam, sewing, show_photo};
+use crate::linen::{Places, patch, seam, sewing, show_face};
 use crate::links::open_link;
 use crate::offline::Drift;
 use crate::pane::{Pane, Part};
@@ -321,7 +321,7 @@ impl Root {
                 self.me = Some(*me);
                 self.cords = Some(cx.new(|_| Cords::new(*me, self.places.clone())));
             }
-            Event::Profile(id, profile) => show_photo(*id, photo::show(&profile.photo), cx),
+            Event::Profile(id, profile) => show_face(*id, photo::show(&profile.photo), profile.border, cx),
             Event::Person { id, standing: Standing::Open, .. } => {
                 let place = Place::Peer(*id);
                 if let Some(window) = window

@@ -948,11 +948,14 @@ impl Hub {
                 self.saved.unpublished = false;
                 self.keep();
             }
-            Note::Who { name, title, line, photo } => {
+            Note::Who { name, title, line, photo, border } => {
                 let photo = BASE64.decode(photo.as_bytes()).unwrap_or_default();
-                let profile = Some(Profile { line, photo }).filter(Profile::is_sound).unwrap_or_default();
+                let is_me = self.saved.username.as_ref() == Some(&name);
+                let own = self.faces.get(&self.me()).filter(|_| is_me).map(|own| own.border);
+                let border = border.or(own).unwrap_or_default();
+                let profile = Some(Profile { line, photo, border }).filter(Profile::is_sound).unwrap_or_default();
                 let title = title.map(|title| wire::tidy(&title));
-                if self.saved.username.as_ref() != Some(&name) {
+                if !is_me {
                     self.tell(Event::Found { username: name, name: title, profile });
                 } else if !self.saved.unpublished {
                     match title {
@@ -1010,8 +1013,8 @@ impl Hub {
 
     fn publish(&self) {
         if self.saved.username.is_some() {
-            let Profile { line, photo } = self.faces.get(&self.me()).cloned().unwrap_or_default();
-            self.ask(Ask::Profile { title: self.saved.name.clone(), line, photo: BASE64.encode(&photo) });
+            let Profile { line, photo, border } = self.faces.get(&self.me()).cloned().unwrap_or_default();
+            self.ask(Ask::Profile { title: self.saved.name.clone(), line, photo: BASE64.encode(&photo), border });
         }
     }
 

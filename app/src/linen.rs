@@ -4,7 +4,7 @@ use crate::ui::title;
 use gpui::{prelude::*, *};
 use image::{Frame, RgbaImage};
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
-use tincan_core::{EndpointId, Safety};
+use tincan_core::{Border, EndpointId, Safety};
 
 const TILE: f32 = 96.;
 
@@ -12,7 +12,8 @@ pub type Places = Rc<RefCell<HashMap<EndpointId, Bounds<Pixels>>>>;
 
 #[derive(PartialEq, Eq, Hash)]
 enum Piece {
-    Patch(EndpointId, usize),
+    Patch(EndpointId, usize, Border),
+    Sample(EndpointId, usize, Border),
     Medal(usize, usize),
     Letters(SharedString, u32, u32),
     Sampler([u8; 32], usize, bool),
@@ -21,21 +22,19 @@ enum Piece {
 
 thread_local! {
     static KIT: RefCell<HashMap<Piece, Arc<RenderImage>>> = RefCell::default();
-    static PHOTOS: RefCell<HashMap<EndpointId, RgbaImage>> = RefCell::default();
+    static FACES: RefCell<HashMap<EndpointId, (Option<RgbaImage>, Border)>> = RefCell::default();
 }
 
-pub fn show_photo(id: EndpointId, photo: Option<RgbaImage>, cx: &mut App) {
-    PHOTOS.with_borrow_mut(|photos| match photo {
-        Some(photo) => drop(photos.insert(id, photo)),
-        None => drop(photos.remove(&id)),
-    });
+pub fn show_face(id: EndpointId, photo: Option<RgbaImage>, border: Border, cx: &mut App) {
+    FACES.with_borrow_mut(|faces| faces.insert(id, (photo, border)));
+    forget(id, cx);
+}
+
+pub fn forget(id: EndpointId, cx: &mut App) {
     let old: Vec<_> = KIT.with_borrow_mut(|kit| {
-        let sizes = kit.keys().filter_map(|piece| match piece {
-            Piece::Patch(whose, size) if *whose == id => Some(*size),
-            _ => None,
-        });
-        let sizes: Vec<_> = sizes.collect();
-        sizes.into_iter().filter_map(|size| kit.remove(&Piece::Patch(id, size))).collect()
+        kit.extract_if(|piece, _| matches!(piece, Piece::Patch(whose, ..) if *whose == id))
+            .map(|(_, image)| image)
+            .collect()
     });
     old.into_iter().for_each(|image| cx.drop_image(image, None));
 }
@@ -59,10 +58,32 @@ fn lay(at: Point<Pixels>, image: Arc<RenderImage>, window: &mut Window) {
 }
 
 pub fn patch(id: EndpointId, side: f32) -> Div {
+    face(id, side, None)
+}
+
+pub fn bordered(id: EndpointId, side: f32, border: Border) -> Div {
+    face(id, side, Some(border))
+}
+
+fn face(id: EndpointId, side: f32, border: Option<Border>) -> Div {
     let sew = move |bounds: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
         let size = (side * window.scale_factor()).round() as usize;
-        let make = || PHOTOS.with_borrow(|photos| stitch::patch(id.as_bytes(), size, photos.get(&id)));
-        lay(bounds.origin, made(Piece::Patch(id, size), make), window);
+        let image = FACES.with_borrow(|faces| {
+            let face = faces.get(&id);
+            let photo = face.and_then(|(photo, _)| photo.as_ref());
+            let border = border.or(face.map(|(_, border)| *border)).unwrap_or_default();
+            made(Piece::Patch(id, size, border), || stitch::patch(id.as_bytes(), size, photo, border))
+        });
+        lay(bounds.origin, image, window);
+    };
+    div().relative().flex_none().size(px(side)).child(canvas(|_, _, _| (), sew).size_full())
+}
+
+pub fn sample(id: EndpointId, side: f32, border: Border) -> Div {
+    let sew = move |bounds: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
+        let size = (side * window.scale_factor()).round() as usize;
+        let make = || stitch::bare(id.as_bytes(), size, None, border);
+        lay(bounds.origin, made(Piece::Sample(id, size, border), make), window);
     };
     div().relative().flex_none().size(px(side)).child(canvas(|_, _, _| (), sew).size_full())
 }

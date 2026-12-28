@@ -49,6 +49,7 @@ Files, chat, calls and screens, straight from one computer to another. Rust and 
 | `core/examples/peer.rs` | Someone who agrees to everything, for the screenshots |
 | `app/src/app.rs` | The window: events, pages, asking, calls |
 | `app/src/shelf.rs`, `talk.rs`, `screen.rs` | Its pages |
+| `app/src/border.rs` | Choosing the frame around your photo |
 | `app/src/swipe.rs` | Swiping a message to reply |
 | `app/src/pane.rs` | Parts of the window that are drawn only when they change |
 | `app/src/smile.rs` | Choosing an emoji. `app/assets/emoji.txt` has them all, with their names in Unicode |

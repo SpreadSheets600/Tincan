@@ -9,8 +9,8 @@ use gpui::{prelude::*, *};
 use image::{Frame, RgbaImage};
 use std::{collections::HashSet, path::PathBuf, sync::Arc};
 use tincan_core::{
-    Account, CAN_OVERHEAR, Choice, Command, Cue, Device, EndpointId, Kind, LONGEST_LINE, Place, Profile, Safety,
-    Source, What, safety,
+    Account, Border, CAN_OVERHEAR, Choice, Command, Cue, Device, EndpointId, Kind, LONGEST_LINE, Place, Profile,
+    Safety, Source, What, safety,
 };
 
 actions!(tincan, [Close, Search, SearchHere]);
@@ -30,6 +30,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 pub enum Sheet {
+    Border(Border),
     Account(LogIn),
     Settings {
         tab: Tab,
@@ -297,6 +298,7 @@ impl Root {
                 };
                 (heading, self.account(login, window, cx))
             }
+            Sheet::Border(border) => ("Your frame", self.borders(*border, cx)),
             Sheet::Photo(crop) => ("Your photo", self.crop(crop, cx)),
             Sheet::Settings { tab, name, line, relay, microphones, speakers, testing } => {
                 let page = match tab {
@@ -785,6 +787,8 @@ impl Root {
         let save = button("save", "Save", Tone::Quiet, cx).on_click(cx.listener(|root, _, _, cx| root.save_me(cx)));
         let photo = button("photo", "Choose a photo", Tone::Quiet, cx)
             .on_click(cx.listener(|root, _, _, cx| root.choose_photo(cx)));
+        let border = button("border", "Choose a frame", Tone::Quiet, cx)
+            .on_click(cx.listener(|root, _, _, cx| root.choose_border(cx)));
         let bare = (!self.my_profile().photo.is_empty()).then(|| {
             button("no-photo", "Remove it", Tone::Quiet, cx).on_click(cx.listener(|root, _, _, _| {
                 root.handle.tell(Command::Profile(Profile { photo: Vec::new(), ..root.my_profile() }));
@@ -800,7 +804,7 @@ impl Root {
                     .items_center()
                     .gap(px(16.))
                     .children(self.me.map(|me| patch(me, 104.)))
-                    .child(acts().flex_1().min_w_0().child(photo).children(bare)),
+                    .child(acts().flex_1().min_w_0().child(photo).children(bare).child(border)),
             )
             .child(well(name, cx))
             .child(div().flex().gap(px(8.)).child(well(line, cx).flex_1().min_w_0()).child(save))

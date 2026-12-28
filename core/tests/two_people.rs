@@ -6,8 +6,8 @@ use std::{
 };
 use tempfile::TempDir;
 use tincan_core::{
-    Account, Command, EndpointId, Event, Flow, Handle, Link, Mood, Place, Profile, Reaction, Said, Saved, Shown,
-    Standing, TransferKey,
+    Account, Border, Command, EndpointId, Event, Flow, Handle, Link, Mood, Place, Profile, Reaction, Said, Saved,
+    Shown, Standing, TransferKey,
 };
 
 struct Person {
@@ -459,16 +459,17 @@ async fn a_username_is_enough_to_connect() {
     ben.handle.tell(enter(Account::New, &theirs, "thread and needle"));
     assert_eq!(wait(&mut ben.events, named).await, theirs);
 
-    ann.handle.tell(Command::Profile(Profile { line: "By the lake".into(), photo: Vec::new() }));
+    let border = Border { shape: 6, edge: 2, yarn: 17 };
+    ann.handle.tell(Command::Profile(Profile { line: "By the lake".into(), photo: Vec::new(), border }));
     wait(&mut ann.events, |event| matches!(event, Event::Profile(..)).then_some(())).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     ben.handle.tell(Command::Look(hers.clone()));
     let found = wait(&mut ben.events, |event| match event {
-        Event::Found { username, name, profile } => Some((username, name, profile.line)),
+        Event::Found { username, name, profile } => Some((username, name, profile.line, profile.border)),
         _ => None,
     })
     .await;
-    assert_eq!(found, (hers, Some("Ann".into()), "By the lake".into()));
+    assert_eq!(found, (hers, Some("Ann".into()), "By the lake".into(), border));
 
     ann.handle.tell(Command::Find("test_nobody_at_all".into()));
     wait(&mut ann.events, |event| matches!(event, Event::Sought { exists: false, .. }).then_some(())).await;

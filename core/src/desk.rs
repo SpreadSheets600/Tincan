@@ -1,4 +1,4 @@
-use crate::node::Heard;
+use crate::{node::Heard, saved::Border};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use argon2::{Algorithm, Argon2, Params, Version};
 use data_encoding::HEXLOWER;
@@ -31,7 +31,7 @@ pub enum Ask {
     Renew { proof: String },
     Leave,
     Who { name: String },
-    Profile { title: String, line: String, photo: String },
+    Profile { title: String, line: String, photo: String, border: Border },
     Knock { to: Whom, look: bool },
     Answer { to: EndpointId, relay: RelayUrl, home: Option<RelayUrl>, settles: bool },
 }
@@ -74,6 +74,7 @@ pub enum Note {
         title: Option<String>,
         line: String,
         photo: String,
+        border: Option<Border>,
     },
     Knocked {
         to: Whom,

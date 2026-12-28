@@ -1,7 +1,7 @@
 use crate::{disk::Disk, hub::Place, voice::Cue, wire::plain};
 use anyhow::{Context, Result};
 use iroh::{EndpointAddr, EndpointId, RelayUrl, SecretKey};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -139,6 +139,33 @@ pub struct Gone {
 pub struct Profile {
     pub line: String,
     pub photo: Vec<u8>,
+    #[serde(deserialize_with = "border_if_any")]
+    pub border: Border,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(from = "u32", into = "u32")]
+pub struct Border {
+    pub shape: u8,
+    pub edge: u8,
+    pub yarn: u8,
+}
+
+impl From<u32> for Border {
+    fn from(number: u32) -> Self {
+        let [_, shape, edge, yarn] = number.to_be_bytes();
+        Self { shape, edge, yarn }
+    }
+}
+
+impl From<Border> for u32 {
+    fn from(Border { shape, edge, yarn }: Border) -> Self {
+        Self::from_be_bytes([0, shape, edge, yarn])
+    }
+}
+
+fn border_if_any<'a, D: Deserializer<'a>>(from: D) -> Result<Border, D::Error> {
+    Ok(Border::deserialize(from).unwrap_or_default())
 }
 
 impl Profile {
@@ -148,7 +175,7 @@ impl Profile {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.line.is_empty() && self.photo.is_empty()
+        self.line.is_empty() && self.photo.is_empty() && self.border == Border::default()
     }
 
     pub fn all(home: &Path) -> Vec<(EndpointId, Self)> {
@@ -292,6 +319,24 @@ pub fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_border_is_understood_by_versions_that_have_it_and_ignored_by_others() {
+        #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+        struct Before {
+            line: String,
+            photo: Vec<u8>,
+        }
+        let border = Border { shape: 6, edge: 2, yarn: 17 };
+        let now = Profile { line: "By the lake".into(), photo: vec![0xFF, 0xD8, 0xFF], border };
+        let before = Before { line: now.line.clone(), photo: now.photo.clone() };
+        let bytes = postcard::to_stdvec(&now).unwrap();
+        assert_eq!(postcard::from_bytes::<Profile>(&bytes).unwrap(), now);
+        assert_eq!(postcard::from_bytes::<Before>(&bytes).unwrap(), before);
+        let bare = Profile { border: Border::default(), ..now };
+        assert_eq!(postcard::from_bytes::<Profile>(&postcard::to_stdvec(&before).unwrap()).unwrap(), bare);
+        assert!(!Profile { border, ..Profile::default() }.is_empty());
+    }
 
     #[test]
     fn keys_from_before_shortcuts_are_still_read() {

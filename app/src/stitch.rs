@@ -1,5 +1,6 @@
 use image::RgbaImage;
 use std::f32::consts::{PI, TAU};
+use tincan_core::Border;
 
 pub type Rgb = [f32; 3];
 
@@ -281,6 +282,46 @@ const MEDALS: [([&str; 11], u8, (u32, u32)); 6] = [
 
 const DARK: u32 = 0x1B1730;
 
+pub const SHAPES: [&str; 11] =
+    ["Round", "Square", "Scalloped", "Six-sided", "Flower", "Star", "Diamond", "Leaf", "Arch", "Clover", "Eight-sided"];
+
+pub struct Edge {
+    pub name: &'static str,
+    apart: f32,
+    thick: f32,
+    stitches: &'static [[f32; 4]],
+}
+
+pub const EDGES: [Edge; 6] = [
+    Edge { name: "Close", apart: 1.75, thick: 1., stitches: &[[0., 0.86, 0.05, 0.985]] },
+    Edge { name: "Braid", apart: 2.1, thick: 1., stitches: &[[0., 0.82, 0.07, 0.905], [0.07, 0.895, 0., 0.985]] },
+    Edge { name: "Blanket", apart: 4., thick: 1.1, stitches: &[[0., 0.83, 0., 0.95], [0., 0.955, 0.18, 0.955]] },
+    Edge { name: "Running", apart: 6., thick: 1.7, stitches: &[[0., 0.9, 0.15, 0.9]] },
+    Edge { name: "Knots", apart: 3.4, thick: 2.4, stitches: &[[0., 0.92, 0.03, 0.92]] },
+    Edge { name: "Crosses", apart: 4.2, thick: 1.1, stitches: &[[0., 0.85, 0.13, 0.97], [0.13, 0.85, 0., 0.97]] },
+];
+
+pub const YARNS: [(&str, &[u32]); 17] = [
+    ("Gold", &[0xF6C945]),
+    ("Red", &[0xC4283A]),
+    ("Orange", &[0xEE6A3A]),
+    ("Pink", &[0xF08FA8]),
+    ("Purple", &[0x7B4397]),
+    ("Blue", &[0x1F4FA8]),
+    ("Sky", &[0x7FB4F5]),
+    ("Teal", &[0x1D7F8C]),
+    ("Green", &[0x1E6B4C]),
+    ("White", &[0xF4F1EA]),
+    ("Black", &[0x2A2540]),
+    ("Candy", &[0xC4283A, 0xF4F1EA]),
+    ("Bee", &[0xF6C945, 0x2A2540]),
+    ("Sea", &[0x1F4FA8, 0x7FB4F5, 0xF4F1EA]),
+    ("Forest", &[0x1E6B4C, 0x9CC45B]),
+    ("Sunset", &[0x7B4397, 0xF08FA8, 0xF2A53A]),
+    ("Rainbow", &[0xD42A2E, 0xF08A24, 0xF4C531, 0x1E8A5A, 0x1F4FA8, 0x7B4397]),
+];
+const BANDS: usize = 24;
+
 pub fn rgb(hex: u32) -> Rgb {
     [16, 8, 0].map(|shift| ((hex >> shift) & 255) as f32 / 255.)
 }
@@ -373,12 +414,21 @@ impl Linen {
     }
 }
 
-fn outline(kind: u8, angle: f32) -> f32 {
-    match kind % 4 {
+fn outline(kind: usize, angle: f32) -> f32 {
+    let oval = |power: f32| (angle.cos().abs().powf(power) + angle.sin().abs().powf(power)).powf(-1. / power);
+    match kind {
         0 => 1.,
         1 => (angle.cos().powi(4) + angle.sin().powi(4)).powf(-0.25) * 0.93,
         2 => 0.95 + 0.05 * (angle * 8.).cos(),
-        _ => (PI / 6.).cos() / ((angle.rem_euclid(PI / 3.)) - PI / 6.).cos() * 0.35 + 0.67,
+        3 => (PI / 6.).cos() / ((angle.rem_euclid(PI / 3.)) - PI / 6.).cos() * 0.35 + 0.67,
+        4 => 0.84 + 0.16 * (angle * 3.).cos().abs(),
+        5 => 0.88 + 0.12 * ((angle + PI / 2.) * 5.).cos(),
+        6 => oval(1.4),
+        7 if angle.cos() * angle.sin() > 0. => oval(6.),
+        8 if angle.sin() > 0. => oval(6.),
+        7 | 8 => 1.,
+        9 => 0.86 + 0.14 * (angle * 2.).cos().abs().powf(0.7),
+        _ => (PI / 8.).cos() / ((angle + PI / 8.).rem_euclid(PI / 4.) - PI / 8.).cos() * 0.8 + 0.2,
     }
 }
 
@@ -399,11 +449,11 @@ fn seen(photo: &RgbaImage, size: usize, x: usize, y: usize) -> Rgb {
     sum.map(|part| part / (samples * samples) as f32)
 }
 
-fn blank(size: usize, kind: u8, (ground, trim): (u32, u32), photo: Option<&RgbaImage>) -> Linen {
+fn blank(size: usize, kind: usize, ground: u32, edge: &Edge, yarn: &[u32], photo: Option<&RgbaImage>) -> Linen {
     let mut linen = Linen::new(size, size);
     let middle = size as f32 / 2.;
     let reach = middle * 0.95;
-    let (ground, trim) = (rgb(ground), rgb(trim));
+    let ground = rgb(ground);
     let shape = |angle: f32| reach * outline(kind, angle);
     for y in 0..size {
         for x in 0..size {
@@ -420,21 +470,25 @@ fn blank(size: usize, kind: u8, (ground, trim): (u32, u32), photo: Option<&RgbaI
         }
     }
     let thick = (size as f32 * 0.021).max(0.8);
-    let stitches = (TAU * reach / (thick * 1.75)).round() as usize;
+    let stitches = (TAU * reach / (thick * edge.apart)).round() as usize;
+    let bands = BANDS / yarn.len() * yarn.len();
     for n in 0..stitches {
+        let color = rgb(yarn[n * bands / stitches % yarn.len()]);
         let angle = n as f32 / stitches as f32 * TAU;
         let at = |angle: f32, part: f32| {
             let far = shape(angle) * part;
             (middle + angle.cos() * far, middle + angle.sin() * far)
         };
-        linen.thread(at(angle, 0.86), at(angle + 0.05, 0.985), thick, trim);
+        for [from, inner, to, outer] in edge.stitches {
+            linen.thread(at(angle + from, *inner), at(angle + to, *outer), thick * edge.thick, color);
+        }
     }
     linen
 }
 
 pub fn medal(which: usize, size: usize) -> Linen {
-    let (art, kind, felts) = &MEDALS[which];
-    let mut linen = blank(size, *kind, *felts, None);
+    let (art, kind, (ground, trim)) = &MEDALS[which];
+    let mut linen = blank(size, usize::from(*kind), *ground, &EDGES[0], &[*trim], None);
     let cell = size as f32 * 0.62 / 11.;
     let edge = (size as f32 - cell * 11.) / 2.;
     for (row, line) in art.iter().enumerate() {
@@ -454,8 +508,18 @@ pub fn medal(which: usize, size: usize) -> Linen {
     linen
 }
 
-pub fn patch(key: &[u8; 32], size: usize, photo: Option<&RgbaImage>) -> Linen {
-    let mut linen = blank(size, key[1], felt(key), photo);
+pub fn bare(key: &[u8; 32], size: usize, photo: Option<&RgbaImage>, border: Border) -> Linen {
+    let (ground, trim) = felt(key);
+    let own = [trim];
+    let chosen = |choice: u8| usize::from(choice).checked_sub(1);
+    let kind = chosen(border.shape).filter(|kind| *kind < SHAPES.len()).unwrap_or(usize::from(key[1] % 4));
+    let edge = EDGES.get(usize::from(border.edge)).unwrap_or(&EDGES[0]);
+    let yarn = chosen(border.yarn).and_then(|nth| YARNS.get(nth)).map_or(&own[..], |(_, colors)| *colors);
+    blank(size, kind, ground, edge, yarn, photo)
+}
+
+pub fn patch(key: &[u8; 32], size: usize, photo: Option<&RgbaImage>, border: Border) -> Linen {
+    let mut linen = bare(key, size, photo, border);
     if photo.is_some() {
         return linen;
     }
@@ -555,4 +619,20 @@ pub fn sampler(code: &[u8; 32], size: usize, colors: [Rgb; 4]) -> Linen {
         }
     }
     linen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_border_of_a_newer_version_looks_like_the_one_from_the_key() {
+        let key = [7; 32];
+        let look = |border| bare(&key, 40, None, border).bgra();
+        let own = look(Border::default());
+        assert!(own == look(Border { shape: 200, edge: 200, yarn: 200 }));
+        for shape in 1..=SHAPES.len() as u8 {
+            assert!(own != look(Border { shape, edge: 1, yarn: 17 }));
+        }
+    }
 }

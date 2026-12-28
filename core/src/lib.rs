@@ -34,7 +34,8 @@ pub use overhear::CAN_OVERHEAR;
 pub use peek::{Look, Peek};
 pub use safety::{Safety, safety};
 pub use saved::{
-    Choice, Friend, Group, LARGEST_PHOTO, LONGEST_LINE, List, MOST_MEMBERS, Mood, Play, Profile, Saved, Shortcut,
+    Border, Choice, Friend, Group, LARGEST_PHOTO, LONGEST_LINE, List, MOST_MEMBERS, Mood, Play, Profile, Saved,
+    Shortcut,
 };
 pub use screen::{Picture, Preview, Source, View, What};
 pub use talks::{Reaction, Said, Shown};
