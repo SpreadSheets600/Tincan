@@ -310,7 +310,7 @@ impl TextField {
         };
         runs.retain(|run| run.len > 0);
         let font_size = style.font_size.to_pixels(window.rem_size());
-        let wide = wide.filter(|_| self.long && !self.content.is_empty());
+        let wide = wide.filter(|_| self.long);
         let lines = window.text_system().shape_text(text, font_size, &runs, wide, None);
         Laid(lines.map(|lines| lines.into_vec()).unwrap_or_default())
     }

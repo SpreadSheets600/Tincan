@@ -203,7 +203,7 @@ click 1070 68
 sleep 0.2
 shoot 08-calling
 click 1160 267
-click 286 68
+click 310 76
 shoot 09-home-two
 click 793 730
 act type "Harvest"
@@ -213,7 +213,7 @@ shoot 10-new-group
 click 602 526
 sleep 1
 shoot 10-group-made
-click 286 68
+click 310 76
 click 390 730
 shoot 11-settings
 close

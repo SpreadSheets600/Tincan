@@ -81,7 +81,7 @@ echo "Typed $link"
 adb shell cat /sdcard/view.xml | grep -o 'text="tincan:[^"]*"'
 sleep 6
 shoot 03-connected
-press "Write something"
+press "Message"
 sleep 2
 adb shell input text "On%smy%sway"
 sleep 1

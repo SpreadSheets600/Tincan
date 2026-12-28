@@ -317,7 +317,7 @@ impl People {
         match place {
             _ if !can_write => "Connect to write".into(),
             Place::Peer(_) if nobody => format!("{} reads this when you are both online", self.title(place)).into(),
-            _ => "Write something".into(),
+            _ => "Message".into(),
         }
     }
 

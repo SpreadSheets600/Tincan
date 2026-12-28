@@ -36,7 +36,7 @@ impl Over {
     }
 
     pub fn new(root: Entity<Root>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| TextField::new("Write something", cx));
+        let field = cx.new(|cx| TextField::new("Message", cx));
         window.focus(&field.focus_handle(cx), cx);
         let watching = vec![
             cx.observe(&root, |over, _, cx| {

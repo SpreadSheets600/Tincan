@@ -149,7 +149,7 @@ impl Root {
             }
         })
         .detach();
-        let composer = cx.new(|cx| TextField::long("Write something", cx));
+        let composer = cx.new(|cx| TextField::long("Message", cx));
         let find_field = cx.new(|cx| TextField::new("Friend or username", cx));
         #[cfg(windows)]
         {
