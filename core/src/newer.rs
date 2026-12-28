@@ -1,16 +1,18 @@
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use data_encoding::HEXLOWER;
 use iroh::{PublicKey, Signature};
 use sha2::{Digest, Sha256};
 use std::{
     env, fs,
+    net::SocketAddr,
     path::{Path, PathBuf},
     process,
     time::Duration,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
+    net::{TcpStream, lookup_host},
+    task::JoinSet,
     time::timeout,
 };
 use tokio_websockets::{Connector, MaybeTlsStream};
@@ -18,6 +20,7 @@ use tokio_websockets::{Connector, MaybeTlsStream};
 const HOST: &str = "github.com";
 const RELEASES: &str = "SpreadSheets600/Tincan/releases";
 const PATIENCE: Duration = Duration::from_secs(20);
+const TRIES_ANOTHER: Duration = Duration::from_millis(300);
 const MOST_BYTES: usize = 16 * 1024;
 const LARGEST_FILE: usize = 200 * 1024 * 1024;
 const MOST_HOPS: usize = 4;
@@ -80,8 +83,30 @@ impl Answer {
 }
 
 pub async fn ask(method: &str, host: &str, path: &str) -> Result<Answer> {
-    let asking = async { ask_over(TcpStream::connect((host, 443)).await?, method, host, path).await };
+    let asking = async {
+        let places = lookup_host((host, 443)).await?.collect();
+        ask_over(dial(places).await?, method, host, path).await
+    };
     timeout(PATIENCE, asking).await.context("GitHub does not answer")?
+}
+
+pub async fn dial(places: Vec<SocketAddr>) -> Result<TcpStream> {
+    let mut places = places.into_iter();
+    let mut tries = JoinSet::new();
+    let mut trouble = anyhow!("it has no address");
+    loop {
+        if let Some(place) = places.next() {
+            tries.spawn(TcpStream::connect(place));
+        } else if tries.is_empty() {
+            return Err(trouble);
+        }
+        if let Ok(Some(tried)) = timeout(TRIES_ANOTHER, tries.join_next()).await {
+            match tried? {
+                Ok(stream) => return Ok(stream),
+                Err(error) => trouble = error.into(),
+            }
+        }
+    }
 }
 
 pub async fn ask_over(stream: TcpStream, method: &str, host: &str, path: &str) -> Result<Answer> {
@@ -256,6 +281,17 @@ tincan 0.0.0
         swap(&program, &fresh).unwrap();
         assert_eq!(fs::read(&program).unwrap(), b"new");
         assert_eq!(fs::read(folder.path().join("tincan.old")).unwrap(), b"old");
+    }
+
+    #[tokio::test]
+    async fn an_address_that_does_not_answer_is_passed_by() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (silent, answers) = ("192.0.2.1:443".parse().unwrap(), listener.local_addr().unwrap());
+        let stream = timeout(Duration::from_secs(5), dial(vec![silent, answers])).await.unwrap().unwrap();
+        assert_eq!(stream.peer_addr().unwrap(), answers);
+        drop(listener);
+        assert!(dial(vec![answers]).await.is_err());
+        assert!(dial(Vec::new()).await.is_err());
     }
 
     #[tokio::test]

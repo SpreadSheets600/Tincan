@@ -1,5 +1,5 @@
 use crate::{
-    newer::{Answer, ask_over, header},
+    newer::{Answer, ask_over, dial, header},
     wire::plain,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -9,11 +9,7 @@ use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     time::Duration,
 };
-use tokio::{
-    io::AsyncReadExt,
-    net::{TcpStream, lookup_host},
-    time::timeout,
-};
+use tokio::{io::AsyncReadExt, net::lookup_host, time::timeout};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 const MOST_HOPS: usize = 5;
@@ -140,7 +136,7 @@ impl Spot {
         let places: Vec<_> =
             lookup_host((self.host.as_str(), 443)).await?.filter(|place| is_public(place.ip())).collect();
         ensure!(!places.is_empty(), "that is no public website");
-        ask_over(TcpStream::connect(&places[..]).await?, "GET", &self.host, &self.path).await
+        ask_over(dial(places).await?, "GET", &self.host, &self.path).await
     }
 }
 
