@@ -21,6 +21,11 @@ fn starts(text: &str) -> impl DoubleEndedIterator<Item = usize> {
     text.match_indices('@').map(|(at, _)| at).filter(move |at| opens(&text[..*at]))
 }
 
+fn mention_start(text: &str) -> Option<usize> {
+    let at = starts(text).next_back()?;
+    (!links(text).iter().any(|link| link.contains(&at))).then_some(at)
+}
+
 fn reach(text: &str, name: &str) -> Option<usize> {
     let mut letters = text.char_indices();
     for wanted in name.chars() {
@@ -69,7 +74,7 @@ impl Root {
         let Place::Group(_) = place else { return None };
         let field = self.composer.read(cx);
         let before = &field.text()[..field.cursor()];
-        let at = starts(before).next_back()?;
+        let at = mention_start(before)?;
         let sought = before[at + 1..].to_lowercase();
         let mut fits = Vec::new();
         for face in self.people.others(place) {
@@ -163,7 +168,20 @@ impl Root {
 
 #[cfg(test)]
 mod tests {
-    use super::{links, mentions};
+    use super::{links, mention_start, mentions};
+
+    #[test]
+    fn composer_leaves_link_text_alone() {
+        assert_eq!(mention_start("https://example.com/?name=@"), None);
+        assert_eq!(mention_start("see https://example.com/?name=@Sa"), None);
+        assert_eq!(mention_start("https://example.com/?name=@Sam"), None);
+        assert_eq!(mention_start("@Sam https://example.com/#@Élodie"), None);
+        let text = "één https://example.com/?name=@Sam @Él";
+        assert_eq!(mention_start(text).map(|at| &text[at..]), Some("@Él"));
+        assert_eq!(mention_start("hello @Sa"), Some(6));
+        assert_eq!(mention_start("hello @"), Some(6));
+        assert_eq!(mention_start("me@sam"), None);
+    }
 
     #[test]
     fn links_do_not_mention_people() {
